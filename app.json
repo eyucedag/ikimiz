@@ -24,6 +24,27 @@
     "plugins": [
       "expo-router"
     ],
-    "scheme": "ikimiz"
+    "scheme": "ikimiz",
+    "owner": "eyucedag",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "6d0fb1e3-3583-4131-8f52-2c356a4066cd"
+      }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066cd"
+    },
+    "platforms": [
+      "ios",
+      "android"
+    ]
   }
 }
