@@ -28,6 +28,15 @@
         {
           "color": "#D94F70"
         }
+      ],
+      "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Anılarınıza ve profilinize fotoğraf eklemek için fotoğraflarınıza erişim gerekiyor.",
+          "cameraPermission": "Anılarınız için fotoğraf çekebilmek amacıyla kameraya erişim gerekiyor.",
+          "microphonePermission": false
+        }
       ]
     ],
     "scheme": "ikimiz",

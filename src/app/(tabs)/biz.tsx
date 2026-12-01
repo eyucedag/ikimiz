@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import {
   Alert,
@@ -24,6 +25,7 @@ import { fromISODate, timeAgo, todayISO } from "@/lib/dates";
 import { MOODS, moodInfo, type MoodKey } from "@/lib/moods";
 import { offlineDelete, offlineInsert } from "@/lib/offline";
 import { type Kiss, type Mood, type Note } from "@/lib/supabase";
+import { Avatar } from "@/components/Photo";
 import { useAuth } from "@/providers/AuthProvider";
 
 function confirm(
@@ -49,7 +51,31 @@ export default function BizEkrani() {
   return (
     <Screen>
       <Title>Biz</Title>
-      <MoodCard me={me} partnerId={partner?.id} partnerName={partnerName} />
+      <View style={styles.tiles}>
+        <Pressable
+          onPress={() => router.push("/anilar")}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.tile, pressed && { opacity: 0.8 }]}
+        >
+          <Text style={{ fontSize: 28 }}>📸</Text>
+          <Text style={styles.tileTitle}>Anılarımız</Text>
+        </Pressable>
+        <Pressable
+          onPress={() => router.push("/ilklerimiz")}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.tile, pressed && { opacity: 0.8 }]}
+        >
+          <Text style={{ fontSize: 28 }}>🌟</Text>
+          <Text style={styles.tileTitle}>İlklerimiz</Text>
+        </Pressable>
+      </View>
+      <MoodCard
+        me={me}
+        partnerId={partner?.id}
+        partnerName={partnerName}
+        myAvatar={profile?.avatar_path}
+        partnerAvatar={partner?.avatar_path}
+      />
       <KissCard me={me} partnerName={partnerName} />
       <NotesCard me={me} partnerName={partnerName} />
     </Screen>
@@ -64,11 +90,17 @@ function MoodCard({
   me,
   partnerId,
   partnerName,
+  myAvatar,
+  partnerAvatar,
 }: {
   me?: string;
   partnerId?: string;
   partnerName: string;
+  myAvatar?: string | null;
+  partnerAvatar?: string | null;
 }) {
+  const { profile } = useAuth();
+  const myName = profile?.display_name ?? "Sen";
   const { rows: moods } = useCoupleTable<Mood>("moods", {
     orderBy: "created_at",
     descending: true,
@@ -100,8 +132,13 @@ function MoodCard({
     <Card>
       <Text style={styles.cardTitle}>Ruh hâlimiz</Text>
       <View style={styles.moodRow}>
-        <MoodSlot who="Sen" mood={mine} />
-        <MoodSlot who={partnerName} mood={theirs} />
+        <MoodSlot who="Sen" name={myName} avatar={myAvatar} mood={mine} />
+        <MoodSlot
+          who={partnerName}
+          name={partnerName}
+          avatar={partnerAvatar}
+          mood={theirs}
+        />
       </View>
 
       {editing ? (
@@ -151,7 +188,17 @@ function MoodCard({
   );
 }
 
-function MoodSlot({ who, mood }: { who: string; mood?: Mood }) {
+function MoodSlot({
+  who,
+  name,
+  avatar,
+  mood,
+}: {
+  who: string;
+  name: string;
+  avatar?: string | null;
+  mood?: Mood;
+}) {
   const info = mood ? moodInfo(mood.mood) : null;
   return (
     <View
@@ -159,9 +206,12 @@ function MoodSlot({ who, mood }: { who: string; mood?: Mood }) {
       accessible
       accessibilityLabel={`${who}: ${info ? info.label : "henüz paylaşılmadı"}`}
     >
-      <Text style={styles.moodWho} numberOfLines={1}>
-        {who}
-      </Text>
+      <View style={styles.moodHead}>
+        <Avatar path={avatar} name={name} size={24} />
+        <Text style={styles.moodWho} numberOfLines={1}>
+          {who}
+        </Text>
+      </View>
       <Text style={{ fontSize: 40 }}>{info?.emoji ?? "…"}</Text>
       <Text style={styles.moodLabel}>{info?.label ?? "Henüz yok"}</Text>
       {mood?.note ? (
@@ -314,6 +364,19 @@ function NotesCard({ me, partnerName }: { me?: string; partnerName: string }) {
 }
 
 const styles = StyleSheet.create({
+  tiles: { flexDirection: "row", gap: 12 },
+  tile: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 16,
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  tileTitle: { fontSize: 15, fontWeight: "700", color: colors.text },
+  moodHead: { flexDirection: "row", alignItems: "center", gap: 6 },
   cardTitle: { fontSize: 18, fontWeight: "700", color: colors.text },
   moodRow: { flexDirection: "row", gap: 12 },
   moodSlot: {

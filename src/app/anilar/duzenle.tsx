@@ -1,0 +1,250 @@
+import { router, useLocalSearchParams } from "expo-router";
+import { useState } from "react";
+import { StyleSheet, Switch, Text, View } from "react-native";
+
+import { Photo } from "@/components/Photo";
+import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
+import { useCoupleTable } from "@/hooks/useCoupleTable";
+import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
+import { newId, offlineInsert, offlineUpdate } from "@/lib/offline";
+import {
+  pickPhoto,
+  removePhoto,
+  uploadPhoto,
+  type PickedPhoto,
+} from "@/lib/photos";
+import type { Memory } from "@/lib/supabase";
+import { useAuth } from "@/providers/AuthProvider";
+
+export default function AniDuzenleEkrani() {
+  const { id, milestone } = useLocalSearchParams<{
+    id?: string;
+    milestone?: string;
+  }>();
+  const { rows, loading } = useCoupleTable<Memory>("memories", {
+    orderBy: "memory_date",
+  });
+
+  if (!id)
+    return <MemoryForm initial={null} milestoneDefault={milestone === "1"} />;
+  const memory = rows.find((m) => m.id === id);
+  if (!memory)
+    return (
+      <Screen>
+        <Body muted>
+          {loading ? "Yükleniyor…" : "Anı bulunamadı; silinmiş olabilir."}
+        </Body>
+      </Screen>
+    );
+  return (
+    <MemoryForm
+      key={memory.id}
+      initial={memory}
+      milestoneDefault={memory.is_milestone}
+    />
+  );
+}
+
+function MemoryForm({
+  initial,
+  milestoneDefault,
+}: {
+  initial: Memory | null;
+  milestoneDefault: boolean;
+}) {
+  const { profile } = useAuth();
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [date, setDate] = useState(
+    formatShortDate(initial?.memory_date ?? todayISO()),
+  );
+  const [note, setNote] = useState(initial?.note ?? "");
+  const [milestone, setMilestone] = useState(milestoneDefault);
+  const [photo, setPhoto] = useState<PickedPhoto | null>(null);
+  const [removeExisting, setRemoveExisting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const existingPath = removeExisting ? null : (initial?.photo_path ?? null);
+
+  async function sec(source: "library" | "camera") {
+    setError(null);
+    const res = await pickPhoto(source);
+    if (!res) return;
+    if ("error" in res) return setError(res.error);
+    setPhoto(res);
+  }
+
+  async function kaydet() {
+    setError(null);
+    const cleanTitle = title.trim();
+    if (!cleanTitle) return setError("Anıya bir başlık verin.");
+    const iso = parseDateInput(date);
+    if (!iso)
+      return setError("Tarihi GG.AA.YYYY biçiminde yazın (ör. 14.02.2021).");
+    if (iso > todayISO()) return setError("Anı tarihi gelecekte olamaz.");
+    if (!profile?.couple_id) return;
+
+    setSaving(true);
+    try {
+      const memoryId = initial?.id ?? newId();
+      let photoPath = existingPath;
+      if (photo) {
+        photoPath = await uploadPhoto(
+          photo,
+          profile.couple_id,
+          "anilar",
+          `${memoryId}-${Date.now()}`,
+        );
+      }
+      const row = {
+        title: cleanTitle,
+        memory_date: iso,
+        note: note.trim() || null,
+        is_milestone: milestone,
+        photo_path: photoPath,
+      };
+      const { error } = initial
+        ? await offlineUpdate("memories", initial.id, row)
+        : await offlineInsert(
+            "memories",
+            { id: memoryId, ...row },
+            { created_by: profile.id, couple_id: profile.couple_id },
+          );
+      if (error) {
+        if (photo && photoPath) await removePhoto(photoPath);
+        return setError(error);
+      }
+      // Değiştirilen ya da kaldırılan eski fotoğrafı depodan sil.
+      if (initial?.photo_path && initial.photo_path !== photoPath)
+        await removePhoto(initial.photo_path);
+      router.back();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const hasPhoto = Boolean(photo || existingPath);
+
+  return (
+    <Screen>
+      {hasPhoto ? (
+        <View style={{ gap: 8 }}>
+          <Photo
+            path={existingPath}
+            localUri={photo?.uri}
+            style={styles.preview}
+          />
+          <View style={styles.row}>
+            <View style={{ flex: 1 }}>
+              <Button
+                title="Değiştir"
+                variant="secondary"
+                onPress={() => sec("library")}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button
+                title="Kaldır"
+                variant="link"
+                onPress={() => {
+                  setPhoto(null);
+                  setRemoveExisting(true);
+                }}
+              />
+            </View>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.row}>
+          <View style={{ flex: 1 }}>
+            <Button
+              title="🖼️ Galeriden"
+              variant="secondary"
+              onPress={() => sec("library")}
+            />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Button
+              title="📷 Çek"
+              variant="secondary"
+              onPress={() => sec("camera")}
+            />
+          </View>
+        </View>
+      )}
+
+      <Field
+        label="Başlık"
+        value={title}
+        onChangeText={setTitle}
+        placeholder="İlk buluşmamız, Kapadokya tatili…"
+        maxLength={120}
+      />
+      <Field
+        label="Tarih"
+        value={date}
+        onChangeText={setDate}
+        placeholder="GG.AA.YYYY"
+        keyboardType="numbers-and-punctuation"
+        maxLength={10}
+      />
+      <Field
+        label="Not"
+        value={note}
+        onChangeText={setNote}
+        multiline
+        maxLength={2000}
+        style={styles.note}
+        placeholder="O gün neler oldu?"
+      />
+
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>🌟 İlklerimizden biri</Text>
+          <Text style={styles.hint}>
+            İlk buluşma, ilk tatil, ilk ev… İlklerimiz zaman tünelinde görünür.
+          </Text>
+        </View>
+        <Switch
+          value={milestone}
+          onValueChange={setMilestone}
+          trackColor={{ true: colors.primary, false: colors.border }}
+          accessibilityLabel="İlklerimizden biri"
+        />
+      </View>
+
+      <Message text={error} />
+      {photo ? (
+        <Text style={styles.hint}>
+          Fotoğraf yüklemek için internet bağlantısı gerekiyor.
+        </Text>
+      ) : null}
+      <Button
+        title={initial ? "Kaydet" : "Anıyı ekle"}
+        onPress={kaydet}
+        loading={saving}
+      />
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  preview: { width: "100%", aspectRatio: 1, borderRadius: 16 },
+  row: { flexDirection: "row", gap: 12, alignItems: "center" },
+  label: { fontSize: 15, fontWeight: "600", color: colors.text },
+  hint: { fontSize: 13, color: colors.muted },
+  note: {
+    minHeight: 110,
+    textAlignVertical: "top",
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 16,
+    color: colors.text,
+  },
+});

@@ -1,4 +1,4 @@
-import { addDays, fromISODate, toISODate } from "@/lib/dates";
+import { addDays, fromISODate, toISODate, todayISO } from "@/lib/dates";
 import type { CalendarEvent } from "@/lib/supabase";
 
 export type Repeat = "none" | "daily" | "weekly" | "monthly" | "yearly";
@@ -81,4 +81,14 @@ export function daysBetween(aIso: string, bIso: string): number {
   const a = fromISODate(aIso);
   const b = fromISODate(bIso);
   return Math.round((b.getTime() - a.getTime()) / 86_400_000);
+}
+
+/** "bugün", "12 gün önce", "5 ay önce", "3 yıl önce" */
+export function agoText(iso: string, today = todayISO()): string {
+  const days = daysBetween(iso, today);
+  if (days <= 0) return "bugün";
+  if (days < 31) return `${days} gün önce`;
+  const years = Math.floor(days / 365.25);
+  if (years >= 1) return `${years} yıl önce`;
+  return `${Math.floor(days / 30.44)} ay önce`;
 }

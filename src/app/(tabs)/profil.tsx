@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Alert, Platform } from "react-native";
+import { Alert, Platform, StyleSheet, Text, View } from "react-native";
 
 import {
   Body,
@@ -10,7 +10,9 @@ import {
   Screen,
   Title,
 } from "@/components/ui";
+import { Avatar, Photo } from "@/components/Photo";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
+import { pickPhoto, removePhoto, uploadPhoto } from "@/lib/photos";
 import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
 import { offlineUpdate, useOfflineState } from "@/lib/offline";
 import { errorMessage, supabase, type Couple } from "@/lib/supabase";
@@ -147,6 +149,8 @@ export default function ProfilEkrani() {
         />
       </Card>
 
+      <PhotosCard />
+
       <AnniversaryCard />
 
       <Card>
@@ -227,3 +231,146 @@ function AnniversaryForm({ couple }: { couple?: Couple }) {
     </Card>
   );
 }
+
+function PhotosCard() {
+  const { profile, refreshProfile } = useAuth();
+  const { rows: couples } = useCoupleTable<Couple>("couples", {
+    orderBy: "created_at",
+  });
+  const couple = couples[0];
+  const [busy, setBusy] = useState<"profil" | "cift" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function profilFotografi(remove = false) {
+    if (!profile?.couple_id) return;
+    setError(null);
+    try {
+      let path: string | null = null;
+      if (!remove) {
+        const picked = await pickPhoto("library", true);
+        if (!picked) return;
+        if ("error" in picked) return setError(picked.error);
+        setBusy("profil");
+        path = await uploadPhoto(
+          picked,
+          profile.couple_id,
+          "profil",
+          `${profile.id}-${Date.now()}`,
+          512,
+        );
+      } else setBusy("profil");
+      const { error } = await supabase
+        .from("profiles")
+        .update({ avatar_path: path })
+        .eq("id", profile.id);
+      if (error) {
+        await removePhoto(path);
+        return setError(errorMessage(error));
+      }
+      await removePhoto(profile.avatar_path);
+      await refreshProfile();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function ciftFotografi(remove = false) {
+    if (!profile?.couple_id || !couple) return;
+    setError(null);
+    try {
+      let path: string | null = null;
+      if (!remove) {
+        const picked = await pickPhoto("library", true);
+        if (!picked) return;
+        if ("error" in picked) return setError(picked.error);
+        setBusy("cift");
+        path = await uploadPhoto(
+          picked,
+          profile.couple_id,
+          "cift",
+          `${Date.now()}`,
+          1024,
+        );
+      } else setBusy("cift");
+      const { error } = await offlineUpdate("couples", couple.id, {
+        photo_path: path,
+      });
+      if (error) {
+        await removePhoto(path);
+        return setError(error);
+      }
+      await removePhoto(couple.photo_path);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <View style={photoStyles.row}>
+        <Avatar
+          path={profile?.avatar_path}
+          name={profile?.display_name ?? "?"}
+          size={64}
+        />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={photoStyles.label}>Profil fotoğrafın</Text>
+          <Button
+            title={profile?.avatar_path ? "Değiştir" : "Fotoğraf seç"}
+            variant="secondary"
+            onPress={() => profilFotografi()}
+            loading={busy === "profil"}
+          />
+          {profile?.avatar_path ? (
+            <Button
+              title="Kaldır"
+              variant="link"
+              onPress={() => profilFotografi(true)}
+            />
+          ) : null}
+        </View>
+      </View>
+      <View style={photoStyles.row}>
+        {couple?.photo_path ? (
+          <Photo path={couple.photo_path} style={photoStyles.couple} />
+        ) : (
+          <View style={[photoStyles.couple, photoStyles.empty]}>
+            <Text style={{ fontSize: 26 }}>💞</Text>
+          </View>
+        )}
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={photoStyles.label}>Çift fotoğrafınız</Text>
+          <Button
+            title={couple?.photo_path ? "Değiştir" : "Fotoğraf seç"}
+            variant="secondary"
+            onPress={() => ciftFotografi()}
+            loading={busy === "cift"}
+          />
+          {couple?.photo_path ? (
+            <Button
+              title="Kaldır"
+              variant="link"
+              onPress={() => ciftFotografi(true)}
+            />
+          ) : null}
+        </View>
+      </View>
+      <Message text={error} />
+    </Card>
+  );
+}
+
+const photoStyles = StyleSheet.create({
+  row: { flexDirection: "row", alignItems: "center", gap: 14 },
+  label: { fontSize: 15, fontWeight: "600" },
+  couple: { width: 64, height: 64, borderRadius: 32 },
+  empty: {
+    backgroundColor: "#FCE8ED",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+});

@@ -3,12 +3,13 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Countdowns } from "@/components/Countdowns";
+import { Photo } from "@/components/Photo";
 import { EventRow, sortEvents } from "@/components/EventRow";
 import { Body, Button, colors, Screen, Title } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { addDays, formatLongDate, timeAgo, todayISO } from "@/lib/dates";
 import { moodInfo } from "@/lib/moods";
-import { occursOn } from "@/lib/recurrence";
+import { agoText, occursOn } from "@/lib/recurrence";
 import type {
   CalendarEvent,
   Couple,
@@ -16,6 +17,7 @@ import type {
   ListItem,
   Mood,
   Note,
+  Memory,
 } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -57,6 +59,21 @@ export default function BugunEkrani() {
   const { rows: couples } = useCoupleTable<Couple>("couples", {
     orderBy: "created_at",
   });
+  const { rows: memories } = useCoupleTable<Memory>("memories", {
+    orderBy: "memory_date",
+    descending: true,
+  });
+  const couple = couples[0] ?? null;
+
+  // Geçen yıllarda bugüne denk gelen anılar (fotoğraflı olan önce).
+  const onThisDay = useMemo(() => {
+    const md = today.slice(5);
+    return memories
+      .filter((m) => m.memory_date.slice(5) === md && m.memory_date < today)
+      .sort(
+        (a, b) => Number(Boolean(b.photo_path)) - Number(Boolean(a.photo_path)),
+      );
+  }, [memories, today]);
 
   const todays = useMemo(
     () => sortEvents(events.filter((e) => occursOn(e, today))),
@@ -78,17 +95,60 @@ export default function BugunEkrani() {
 
   return (
     <Screen>
-      <View style={{ gap: 4 }}>
-        <Body muted>{formatLongDate(today)}</Body>
-        <Title>
-          {greeting()}, {profile?.display_name}
-        </Title>
-        <Body muted>
-          {partner ? `${partner.display_name} ile birlikte 💞` : ""}
-        </Body>
+      <View style={styles.header}>
+        <View style={{ gap: 4, flex: 1 }}>
+          <Body muted>{formatLongDate(today)}</Body>
+          <Title>
+            {greeting()}, {profile?.display_name}
+          </Title>
+          <Body muted>
+            {partner ? `${partner.display_name} ile birlikte 💞` : ""}
+          </Body>
+        </View>
+        {couple?.photo_path ? (
+          <Pressable
+            onPress={() => router.push("/profil")}
+            accessibilityRole="button"
+            accessibilityLabel="Çift fotoğrafı"
+          >
+            <Photo path={couple.photo_path} style={styles.couplePhoto} />
+          </Pressable>
+        ) : null}
       </View>
 
-      <Countdowns events={events} couple={couples[0] ?? null} today={today} />
+      <Countdowns events={events} couple={couple} today={today} />
+
+      {onThisDay.length > 0 && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() =>
+            router.push({
+              pathname: "/anilar/[id]",
+              params: { id: onThisDay[0].id },
+            })
+          }
+          style={({ pressed }) => [
+            styles.memoryCard,
+            pressed && { opacity: 0.85 },
+          ]}
+        >
+          {onThisDay[0].photo_path ? (
+            <Photo path={onThisDay[0].photo_path} style={styles.memoryPhoto} />
+          ) : null}
+          <View style={{ padding: 14, gap: 2 }}>
+            <Text style={styles.memoryKicker}>
+              📸{" "}
+              {agoText(onThisDay[0].memory_date).replace("önce", "önce bugün")}
+            </Text>
+            <Text style={styles.memoryTitle}>{onThisDay[0].title}</Text>
+            {onThisDay.length > 1 ? (
+              <Text style={styles.partnerMeta}>
+                ve {onThisDay.length - 1} anı daha
+              </Text>
+            ) : null}
+          </View>
+        </Pressable>
+      )}
 
       {(partnerMood || partnerNote) && (
         <Pressable
@@ -200,6 +260,24 @@ function Section({
 }
 
 const styles = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "center", gap: 12 },
+  couplePhoto: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 2,
+    borderColor: colors.primary,
+  },
+  memoryCard: {
+    backgroundColor: colors.card,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    overflow: "hidden",
+  },
+  memoryPhoto: { width: "100%", aspectRatio: 16 / 9 },
+  memoryKicker: { fontSize: 13, fontWeight: "700", color: colors.primary },
+  memoryTitle: { fontSize: 17, fontWeight: "700", color: colors.text },
   partnerCard: {
     backgroundColor: "#FCE8ED",
     borderRadius: 16,

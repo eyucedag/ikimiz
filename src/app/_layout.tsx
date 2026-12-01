@@ -8,6 +8,14 @@ import { isSupabaseConfigured } from "@/lib/supabase";
 import { AuthProvider, useAuth } from "@/providers/AuthProvider";
 import { NotificationsBridge } from "@/providers/NotificationsBridge";
 
+const pushedHeader = {
+  headerShown: true,
+  headerTintColor: colors.primary,
+  headerBackButtonDisplayMode: "minimal" as const,
+  headerShadowVisible: false,
+  headerStyle: { backgroundColor: colors.bg },
+};
+
 function RootNavigator() {
   const { loading, session, profile } = useAuth();
 
@@ -63,6 +71,27 @@ function RootNavigator() {
               headerShadowVisible: false,
               headerStyle: { backgroundColor: colors.bg },
             }}
+          />
+          <Stack.Screen
+            name="anilar/index"
+            options={{ ...pushedHeader, title: "📸 Anılarımız" }}
+          />
+          <Stack.Screen
+            name="anilar/[id]"
+            options={{ ...pushedHeader, title: "Anı" }}
+          />
+          <Stack.Screen
+            name="anilar/duzenle"
+            options={{
+              presentation: "modal",
+              headerShown: true,
+              title: "Anı",
+              headerTintColor: colors.primary,
+            }}
+          />
+          <Stack.Screen
+            name="ilklerimiz"
+            options={{ ...pushedHeader, title: "🌟 İlklerimiz" }}
           />
         </Stack.Protected>
       </Stack>

@@ -122,3 +122,9 @@ export function formatShortDate(iso: string): string {
   const [y, m, d] = iso.split("-");
   return `${d}.${m}.${y}`;
 }
+
+/** "14 Şubat 2021" */
+export function formatFullDate(iso: string): string {
+  const d = fromISODate(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}

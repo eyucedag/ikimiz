@@ -32,6 +32,7 @@ export type Profile = {
   id: string;
   display_name: string;
   couple_id: string | null;
+  avatar_path: string | null;
   created_at: string;
 };
 
@@ -135,4 +136,17 @@ export type Couple = {
   id: string;
   created_at: string;
   anniversary: string | null;
+  photo_path: string | null;
+};
+
+export type Memory = {
+  id: string;
+  couple_id: string;
+  created_by: string;
+  title: string;
+  note: string | null;
+  memory_date: string;
+  photo_path: string | null;
+  is_milestone: boolean;
+  created_at: string;
 };
