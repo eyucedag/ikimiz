@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { OfflineBanner } from "@/components/OfflineBanner";
+
 export const colors = {
   bg: "#FFF8F5",
   card: "#FFFFFF",
@@ -34,6 +36,7 @@ export function Screen({
 }) {
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
+      <OfflineBanner />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}

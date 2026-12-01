@@ -10,7 +10,10 @@ import {
   Screen,
   Title,
 } from "@/components/ui";
-import { errorMessage, supabase } from "@/lib/supabase";
+import { useCoupleTable } from "@/hooks/useCoupleTable";
+import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
+import { offlineUpdate, useOfflineState } from "@/lib/offline";
+import { errorMessage, supabase, type Couple } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
 function confirm(
@@ -90,6 +93,21 @@ export default function ProfilEkrani() {
     await refreshProfile();
   }
 
+  const { pending } = useOfflineState();
+
+  async function cikisYap() {
+    if (
+      pending > 0 &&
+      !(await confirm(
+        "Gönderilmemiş değişiklikler var",
+        `${pending} değişiklik henüz eşine ulaşmadı. Şimdi çıkarsan bunlar kaybolur.`,
+        "Yine de çık",
+      ))
+    )
+      return;
+    await signOut();
+  }
+
   return (
     <Screen>
       <Title>Profil</Title>
@@ -129,6 +147,8 @@ export default function ProfilEkrani() {
         />
       </Card>
 
+      <AnniversaryCard />
+
       <Card>
         <Body>Eşin: {partner?.display_name ?? "—"}</Body>
         <Message text={leaveError} />
@@ -139,7 +159,71 @@ export default function ProfilEkrani() {
         />
       </Card>
 
-      <Button title="Çıkış yap" variant="secondary" onPress={signOut} />
+      <Button title="Çıkış yap" variant="secondary" onPress={cikisYap} />
     </Screen>
+  );
+}
+
+function AnniversaryCard() {
+  const { rows: couples, loading } = useCoupleTable<Couple>("couples", {
+    orderBy: "created_at",
+  });
+  const couple = couples[0];
+  if (loading && !couple) return null;
+  return <AnniversaryForm key={couple?.anniversary ?? "bos"} couple={couple} />;
+}
+
+function AnniversaryForm({ couple }: { couple?: Couple }) {
+  const [value, setValue] = useState(
+    couple?.anniversary ? formatShortDate(couple.anniversary) : "",
+  );
+  const [msg, setMsg] = useState<{
+    text: string;
+    tone: "error" | "success";
+  } | null>(null);
+
+  async function kaydet() {
+    setMsg(null);
+    if (!couple) return;
+    const iso = value.trim() ? parseDateInput(value) : null;
+    if (value.trim() && !iso)
+      return setMsg({
+        text: "Tarihi GG.AA.YYYY biçiminde yazın (ör. 14.02.2021).",
+        tone: "error",
+      });
+    if (iso && iso > todayISO())
+      return setMsg({
+        text: "Birliktelik tarihi gelecekte olamaz.",
+        tone: "error",
+      });
+    const { error, queued } = await offlineUpdate("couples", couple.id, {
+      anniversary: iso,
+    });
+    if (error) return setMsg({ text: error, tone: "error" });
+    setMsg({
+      text: queued
+        ? "Kaydedildi; bağlantı gelince eşine ulaşacak."
+        : "Kaydedildi.",
+      tone: "success",
+    });
+  }
+
+  return (
+    <Card>
+      <Field
+        label="Birliktelik tarihiniz"
+        value={value}
+        onChangeText={setValue}
+        placeholder="GG.AA.YYYY"
+        keyboardType="numbers-and-punctuation"
+        maxLength={10}
+      />
+      <Body muted>
+        Bugün ekranında kaç gündür birlikte olduğunuzu ve yıl dönümünüze kalan
+        günleri gösterir.
+      </Body>
+      <Message text={msg?.text ?? null} tone={msg?.tone} />
+      <Button title="Tarihi kaydet" variant="secondary" onPress={kaydet} />
+    </Card>
   );
 }

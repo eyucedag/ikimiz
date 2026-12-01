@@ -83,6 +83,8 @@ export type CalendarEvent = {
   event_date: string;
   start_time: string | null;
   end_time: string | null;
+  repeat: "none" | "daily" | "weekly" | "monthly" | "yearly";
+  countdown: boolean;
   created_at: string;
 };
 
@@ -127,4 +129,10 @@ export type Kiss = {
   couple_id: string;
   sender_id: string;
   created_at: string;
+};
+
+export type Couple = {
+  id: string;
+  created_at: string;
+  anniversary: string | null;
 };

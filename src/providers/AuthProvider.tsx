@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { unregisterPushToken } from "@/lib/notifications";
+import { clearOfflineData, readCache, writeCache } from "@/lib/offline";
 import { supabase, type Profile } from "@/lib/supabase";
 
 type AuthState = {
@@ -52,13 +53,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return supabase
       .from("profiles")
       .select("*")
-      .then(({ data, error }) => {
-        if (!error && data) {
-          const me = data.find((p) => p.id === userId) ?? null;
+      .then(async ({ data, error }) => {
+        let rows = data as Profile[] | null;
+        if (!error && rows) {
+          writeCache(`profil:${userId}`, rows);
+        } else {
+          // Çevrimdışı: son bilinen profil ve eş bilgisiyle devam et.
+          rows = await readCache<Profile[]>(`profil:${userId}`);
+        }
+        if (rows) {
+          const me = rows.find((p) => p.id === userId) ?? null;
           setProfile(me);
           setPartner(
             me?.couple_id
-              ? (data.find(
+              ? (rows.find(
                   (p) => p.id !== userId && p.couple_id === me.couple_id,
                 ) ?? null)
               : null,
@@ -96,6 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await unregisterPushToken().catch(() => {});
     await supabase.auth.signOut();
+    await clearOfflineData();
   }, []);
 
   const value = useMemo<AuthState>(

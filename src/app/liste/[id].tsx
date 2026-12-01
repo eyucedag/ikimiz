@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Alert,
   Platform,
@@ -12,12 +12,8 @@ import {
 
 import { Body, Button, colors, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
-import {
-  errorMessage,
-  supabase,
-  type List,
-  type ListItem,
-} from "@/lib/supabase";
+import { offlineDelete, offlineInsert, offlineUpdate } from "@/lib/offline";
+import type { List, ListItem } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
 function confirm(
@@ -38,28 +34,22 @@ function confirm(
 export default function ListeEkrani() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { profile, partner } = useAuth();
-  const [list, setList] = useState<List | null>(null);
-  const {
-    rows: items,
-    setRows: setItems,
-    error: itemsError,
-  } = useCoupleTable<ListItem>("list_items", {
+  // Liste bilgisi de çevrimdışı önbellekten/giden kutusundan gelir (yeni oluşturulmuş olabilir).
+  const { rows: lists } = useCoupleTable<List>("lists", {
     orderBy: "created_at",
-    match: { list_id: id },
   });
+  const list = lists.find((l) => l.id === id) ?? null;
+  const { rows: items, error: itemsError } = useCoupleTable<ListItem>(
+    "list_items",
+    {
+      orderBy: "created_at",
+      match: { list_id: id },
+    },
+  );
 
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
-
-  useEffect(() => {
-    supabase
-      .from("lists")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle()
-      .then(({ data }) => setList(data as List | null));
-  }, [id]);
 
   const open = useMemo(() => items.filter((i) => !i.done), [items]);
   const done = useMemo(() => items.filter((i) => i.done), [items]);
@@ -76,44 +66,29 @@ export default function ListeEkrani() {
     if (!clean) return;
     setError(null);
     setText("");
-    const { error } = await supabase
-      .from("list_items")
-      .insert({ list_id: id, text: clean });
-    if (error) {
-      setText(clean);
-      setError(errorMessage(error));
-    }
     inputRef.current?.focus();
+    const { error } = await offlineInsert(
+      "list_items",
+      { list_id: id, text: clean },
+      { done: false, done_by: null, created_by: profile?.id },
+    );
+    if (error) setError(error);
   }
 
   async function degistir(item: ListItem) {
-    // Önce ekranda işaretle, sonra kaydet; hata olursa geri al.
-    setItems((rows) =>
-      rows.map((r) =>
-        r.id === item.id
-          ? { ...r, done: !r.done, done_by: profile?.id ?? null }
-          : r,
-      ),
-    );
-    const { error } = await supabase
-      .from("list_items")
-      .update({ done: !item.done })
-      .eq("id", item.id);
-    if (error) {
-      setItems((rows) => rows.map((r) => (r.id === item.id ? item : r)));
-      setError(errorMessage(error));
-    }
+    // Ekranda hemen değişir; işaretleyeni ve zamanı sunucu yazar.
+    const { error } = await offlineUpdate("list_items", item.id, {
+      done: !item.done,
+      ...(item.done ? { done_by: null } : { done_by: profile?.id ?? null }),
+    });
+    if (error) setError(error);
   }
 
   async function maddeSil(item: ListItem) {
     if (!(await confirm("Maddeyi sil", `"${item.text}" silinsin mi?`, "Sil")))
       return;
-    setItems((rows) => rows.filter((r) => r.id !== item.id));
-    const { error } = await supabase
-      .from("list_items")
-      .delete()
-      .eq("id", item.id);
-    if (error) setError(errorMessage(error));
+    const { error } = await offlineDelete("list_items", [item.id]);
+    if (error) setError(error);
   }
 
   async function tamamlananlariTemizle() {
@@ -125,10 +100,11 @@ export default function ListeEkrani() {
       ))
     )
       return;
-    const ids = done.map((d) => d.id);
-    setItems((rows) => rows.filter((r) => !ids.includes(r.id)));
-    const { error } = await supabase.from("list_items").delete().in("id", ids);
-    if (error) setError(errorMessage(error));
+    const { error } = await offlineDelete(
+      "list_items",
+      done.map((d) => d.id),
+    );
+    if (error) setError(error);
   }
 
   async function listeyiSil() {
@@ -140,9 +116,9 @@ export default function ListeEkrani() {
       ))
     )
       return;
-    const { error } = await supabase.from("lists").delete().eq("id", id);
-    if (error) return setError(errorMessage(error));
     router.back();
+    const { error } = await offlineDelete("lists", [id]);
+    if (error) setError(error);
   }
 
   const renderItem = (item: ListItem) => {

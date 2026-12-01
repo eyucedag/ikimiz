@@ -1,15 +1,17 @@
 import { router, useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {
   Alert,
   Platform,
   Pressable,
   StyleSheet,
+  Switch,
   Text,
   View,
 } from "react-native";
 
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
+import { useCoupleTable } from "@/hooks/useCoupleTable";
 import {
   addDays,
   formatLongDate,
@@ -17,13 +19,18 @@ import {
   parseTimeInput,
   todayISO,
 } from "@/lib/dates";
-import { errorMessage, supabase, type CalendarEvent } from "@/lib/supabase";
+import { offlineDelete, offlineInsert, offlineUpdate } from "@/lib/offline";
+import { REPEAT_OPTIONS, type Repeat } from "@/lib/recurrence";
+import type { CalendarEvent } from "@/lib/supabase";
+import { useAuth } from "@/providers/AuthProvider";
 
-function confirmDelete(): Promise<boolean> {
-  if (Platform.OS === "web")
-    return Promise.resolve(window.confirm("Etkinlik silinsin mi?"));
+function confirmDelete(recurring: boolean): Promise<boolean> {
+  const message = recurring
+    ? "Bu tekrarlayan etkinliğin tüm tekrarları ikiniz için de silinecek."
+    : "Bu etkinlik ikiniz için de silinecek.";
+  if (Platform.OS === "web") return Promise.resolve(window.confirm(message));
   return new Promise((resolve) =>
-    Alert.alert("Etkinliği sil", "Bu etkinlik ikiniz için de silinecek.", [
+    Alert.alert("Etkinliği sil", message, [
       { text: "Vazgeç", style: "cancel", onPress: () => resolve(false) },
       { text: "Sil", style: "destructive", onPress: () => resolve(true) },
     ]),
@@ -32,40 +39,46 @@ function confirmDelete(): Promise<boolean> {
 
 export default function EtkinlikEkrani() {
   const params = useLocalSearchParams<{ id?: string; date?: string }>();
-  const editing = Boolean(params.id);
+  const { rows: events, loading } = useCoupleTable<CalendarEvent>("events", {
+    orderBy: "event_date",
+  });
 
-  const [title, setTitle] = useState("");
-  const [date, setDate] = useState(params.date ?? todayISO());
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [note, setNote] = useState("");
-  const [loading, setLoading] = useState(editing);
+  if (!params.id)
+    return <EventForm initial={null} defaultDate={params.date ?? todayISO()} />;
+
+  const event = events.find((e) => e.id === params.id);
+  if (!event)
+    return (
+      <Screen>
+        <Body muted>
+          {loading ? "Yükleniyor…" : "Etkinlik bulunamadı; silinmiş olabilir."}
+        </Body>
+      </Screen>
+    );
+  return (
+    <EventForm key={event.id} initial={event} defaultDate={event.event_date} />
+  );
+}
+
+function EventForm({
+  initial,
+  defaultDate,
+}: {
+  initial: CalendarEvent | null;
+  defaultDate: string;
+}) {
+  const { profile } = useAuth();
+  const editing = Boolean(initial);
+
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [date, setDate] = useState(initial?.event_date ?? defaultDate);
+  const [start, setStart] = useState(formatTime(initial?.start_time ?? null));
+  const [end, setEnd] = useState(formatTime(initial?.end_time ?? null));
+  const [note, setNote] = useState(initial?.note ?? "");
+  const [repeat, setRepeat] = useState<Repeat>(initial?.repeat ?? "none");
+  const [countdown, setCountdown] = useState(initial?.countdown ?? false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!params.id) return;
-    supabase
-      .from("events")
-      .select("*")
-      .eq("id", params.id)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        setLoading(false);
-        if (error || !data)
-          return setError(
-            error
-              ? errorMessage(error)
-              : "Etkinlik bulunamadı; silinmiş olabilir.",
-          );
-        const e = data as CalendarEvent;
-        setTitle(e.title);
-        setDate(e.event_date);
-        setStart(formatTime(e.start_time));
-        setEnd(formatTime(e.end_time));
-        setNote(e.note ?? "");
-      });
-  }, [params.id]);
 
   async function kaydet() {
     setError(null);
@@ -89,32 +102,24 @@ export default function EtkinlikEkrani() {
       start_time: startTime,
       end_time: endTime,
       note: note.trim() || null,
+      repeat,
+      countdown,
     };
     setSaving(true);
-    const { error } = editing
-      ? await supabase.from("events").update(row).eq("id", params.id!)
-      : await supabase.from("events").insert(row);
+    const { error } = initial
+      ? await offlineUpdate("events", initial.id, row)
+      : await offlineInsert("events", row, { created_by: profile?.id });
     setSaving(false);
-    if (error) return setError(errorMessage(error));
+    if (error) return setError(error);
     router.back();
   }
 
   async function sil() {
-    if (!(await confirmDelete())) return;
-    const { error } = await supabase
-      .from("events")
-      .delete()
-      .eq("id", params.id!);
-    if (error) return setError(errorMessage(error));
+    if (!initial || !(await confirmDelete(initial.repeat !== "none"))) return;
+    const { error } = await offlineDelete("events", [initial.id]);
+    if (error) return setError(error);
     router.back();
   }
-
-  if (loading)
-    return (
-      <Screen>
-        <Body muted>Yükleniyor…</Body>
-      </Screen>
-    );
 
   return (
     <Screen>
@@ -122,13 +127,15 @@ export default function EtkinlikEkrani() {
         label="Başlık"
         value={title}
         onChangeText={setTitle}
-        placeholder="Akşam yemeği, doktor, sinema…"
+        placeholder="Akşam yemeği, doğum günü, sinema…"
         maxLength={120}
         autoFocus={!editing}
       />
 
       <View style={{ gap: 6 }}>
-        <Text style={styles.label}>Tarih</Text>
+        <Text style={styles.label}>
+          {repeat === "none" ? "Tarih" : "Başlangıç tarihi"}
+        </Text>
         <View style={styles.dateRow}>
           <Pressable
             onPress={() => setDate(addDays(date, -1))}
@@ -173,6 +180,47 @@ export default function EtkinlikEkrani() {
         </View>
       </View>
 
+      <View style={{ gap: 6 }}>
+        <Text style={styles.label}>Tekrar</Text>
+        <View style={styles.chips}>
+          {REPEAT_OPTIONS.map((o) => (
+            <Pressable
+              key={o.key}
+              onPress={() => setRepeat(o.key)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: repeat === o.key }}
+              style={[styles.chip, repeat === o.key && styles.chipOn]}
+            >
+              <Text
+                style={[styles.chipText, repeat === o.key && styles.chipTextOn]}
+              >
+                {o.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {editing && initial?.repeat !== "none" ? (
+          <Text style={styles.hint}>
+            Değişiklikler bu etkinliğin tüm tekrarlarına uygulanır.
+          </Text>
+        ) : null}
+      </View>
+
+      <View style={styles.switchRow}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.label}>Geri sayım kartı</Text>
+          <Text style={styles.hint}>
+            Bugün ekranında “X gün kaldı” olarak görünsün
+          </Text>
+        </View>
+        <Switch
+          value={countdown}
+          onValueChange={setCountdown}
+          trackColor={{ true: colors.primary, false: colors.border }}
+          accessibilityLabel="Geri sayım kartı"
+        />
+      </View>
+
       <Field
         label="Not"
         value={note}
@@ -196,6 +244,7 @@ export default function EtkinlikEkrani() {
 
 const styles = StyleSheet.create({
   label: { fontSize: 14, fontWeight: "600", color: colors.text },
+  hint: { fontSize: 13, color: colors.muted },
   dateRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -210,6 +259,19 @@ const styles = StyleSheet.create({
   arrow: { fontSize: 28, color: colors.primary, paddingHorizontal: 10 },
   dateText: { fontSize: 16, color: colors.text, fontWeight: "500" },
   timeRow: { flexDirection: "row", gap: 12 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipText: { fontSize: 14, color: colors.text },
+  chipTextOn: { color: colors.primaryText, fontWeight: "600" },
+  switchRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   note: {
     minHeight: 90,
     textAlignVertical: "top",

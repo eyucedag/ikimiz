@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { colors } from "@/components/ui";
 import { formatTime } from "@/lib/dates";
+import { repeatLabel } from "@/lib/recurrence";
 import type { CalendarEvent } from "@/lib/supabase";
 
 export function EventRow({ event }: { event: CalendarEvent }) {
@@ -21,7 +22,15 @@ export function EventRow({ event }: { event: CalendarEvent }) {
     >
       <Text style={styles.time}>{time}</Text>
       <View style={styles.body}>
-        <Text style={styles.title}>{event.title}</Text>
+        <Text style={styles.title}>
+          {event.title}
+          {event.repeat !== "none" ? (
+            <Text style={styles.repeat}>
+              {" "}
+              🔁 {repeatLabel(event.repeat).toLowerCase()}
+            </Text>
+          ) : null}
+        </Text>
         {event.note ? (
           <Text style={styles.note} numberOfLines={1}>
             {event.note}
@@ -54,6 +63,7 @@ const styles = StyleSheet.create({
     borderLeftWidth: 4,
     borderLeftColor: colors.primary,
   },
+  repeat: { fontSize: 13, fontWeight: "400", color: colors.muted },
   time: { width: 92, fontSize: 14, fontWeight: "600", color: colors.primary },
   body: { flex: 1, gap: 2 },
   title: { fontSize: 16, color: colors.text, fontWeight: "500" },

@@ -101,3 +101,24 @@ export function timeAgo(isoTimestamp: string, now = new Date()): string {
   if (toISODate(d) === toISODate(yesterday)) return `dün ${hm}`;
   return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
+
+/** "14.02.2021", "14/2/2021", "14 2 2021" → '2021-02-14'. Geçersizse null. */
+export function parseDateInput(input: string): string | null {
+  const m = input.trim().match(/^(\d{1,2})\D+(\d{1,2})\D+(\d{4})$/);
+  if (!m) return null;
+  const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(y, mo - 1, d);
+  if (
+    date.getFullYear() !== y ||
+    date.getMonth() !== mo - 1 ||
+    date.getDate() !== d
+  )
+    return null;
+  return toISODate(date);
+}
+
+/** '2021-02-14' → '14.02.2021' */
+export function formatShortDate(iso: string): string {
+  const [y, m, d] = iso.split("-");
+  return `${d}.${m}.${y}`;
+}

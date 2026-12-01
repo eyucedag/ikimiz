@@ -13,16 +13,14 @@ import {
   Title,
 } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
-import {
-  errorMessage,
-  supabase,
-  type List,
-  type ListItem,
-} from "@/lib/supabase";
+import { useAuth } from "@/providers/AuthProvider";
+import { newId, offlineInsert } from "@/lib/offline";
+import { type List, type ListItem } from "@/lib/supabase";
 
 const EMOJIS = ["🛒", "🏠", "✈️", "🎬", "🎁", "🍽️", "💡", "📝"];
 
 export default function ListelerEkrani() {
+  const { profile } = useAuth();
   const { rows: lists, error: listsError } = useCoupleTable<List>("lists", {
     orderBy: "created_at",
   });
@@ -33,7 +31,6 @@ export default function ListelerEkrani() {
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState("");
   const [emoji, setEmoji] = useState(EMOJIS[0]);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const openCounts = useMemo(() => {
@@ -46,17 +43,17 @@ export default function ListelerEkrani() {
   async function listeOlustur() {
     setError(null);
     if (!title.trim()) return setError("Listeye bir ad verin.");
-    setSaving(true);
-    const { data, error } = await supabase
-      .from("lists")
-      .insert({ title: title.trim(), emoji })
-      .select("id")
-      .single();
-    setSaving(false);
-    if (error) return setError(errorMessage(error));
+    // Kimlik cihazda üretilir; liste çevrimdışıyken de hemen açılır.
+    const id = newId();
     setTitle("");
     setAdding(false);
-    router.push({ pathname: "/liste/[id]", params: { id: data.id } });
+    router.push({ pathname: "/liste/[id]", params: { id } });
+    const { error } = await offlineInsert(
+      "lists",
+      { id, title: title.trim(), emoji },
+      { created_by: profile?.id },
+    );
+    if (error) setError(error);
   }
 
   return (
@@ -122,7 +119,7 @@ export default function ListelerEkrani() {
             ))}
           </View>
           <Message text={error} />
-          <Button title="Oluştur" onPress={listeOlustur} loading={saving} />
+          <Button title="Oluştur" onPress={listeOlustur} />
           <Button
             title="Vazgeç"
             variant="link"

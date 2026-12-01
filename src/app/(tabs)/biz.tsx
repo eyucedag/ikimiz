@@ -22,13 +22,8 @@ import {
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { fromISODate, timeAgo, todayISO } from "@/lib/dates";
 import { MOODS, moodInfo, type MoodKey } from "@/lib/moods";
-import {
-  errorMessage,
-  supabase,
-  type Kiss,
-  type Mood,
-  type Note,
-} from "@/lib/supabase";
+import { offlineDelete, offlineInsert } from "@/lib/offline";
+import { type Kiss, type Mood, type Note } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
 function confirm(
@@ -85,21 +80,20 @@ function MoodCard({
   const [editing, setEditing] = useState(false);
   const [selected, setSelected] = useState<MoodKey | null>(null);
   const [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function kaydet() {
     if (!selected) return setError("Bir ruh hâli seçin.");
     setError(null);
-    setSaving(true);
-    const { error } = await supabase
-      .from("moods")
-      .insert({ mood: selected, note: note.trim() || null });
-    setSaving(false);
-    if (error) return setError(errorMessage(error));
     setEditing(false);
     setSelected(null);
     setNote("");
+    const { error } = await offlineInsert(
+      "moods",
+      { mood: selected, note: note.trim() || null },
+      { user_id: me },
+    );
+    if (error) setError(error);
   }
 
   return (
@@ -139,12 +133,7 @@ function MoodCard({
             style={styles.input}
           />
           <Message text={error} />
-          <Button
-            title="Paylaş"
-            onPress={kaydet}
-            loading={saving}
-            disabled={!selected}
-          />
+          <Button title="Paylaş" onPress={kaydet} disabled={!selected} />
           <Button
             title="Vazgeç"
             variant="link"
@@ -193,7 +182,7 @@ function MoodSlot({ who, mood }: { who: string; mood?: Mood }) {
 
 function KissCard({ me, partnerName }: { me?: string; partnerName: string }) {
   const startOfToday = useMemo(() => fromISODate(todayISO()).toISOString(), []);
-  const { rows: kisses, setRows } = useCoupleTable<Kiss>("kisses", {
+  const { rows: kisses } = useCoupleTable<Kiss>("kisses", {
     orderBy: "created_at",
     since: { created_at: startOfToday },
   });
@@ -218,19 +207,9 @@ function KissCard({ me, partnerName }: { me?: string; partnerName: string }) {
         friction: 4,
       }),
     ]).start();
-    // Anında say; sunucu onayı canlı senkronla gelir.
-    const temp: Kiss = {
-      id: `temp-${Date.now()}`,
-      couple_id: "",
-      sender_id: me ?? "",
-      created_at: new Date().toISOString(),
-    };
-    setRows((rows) => [...rows, temp]);
-    const { error } = await supabase.from("kisses").insert({});
-    if (error) {
-      setRows((rows) => rows.filter((r) => r.id !== temp.id));
-      setError(errorMessage(error));
-    }
+    // Anında sayılır; çevrimdışıysa bağlantı gelince gönderilir.
+    const { error } = await offlineInsert("kisses", {}, { sender_id: me });
+    if (error) setError(error);
   }
 
   return (
@@ -269,33 +248,32 @@ function KissCard({ me, partnerName }: { me?: string; partnerName: string }) {
 // ---------------------------------------------------------------------------
 
 function NotesCard({ me, partnerName }: { me?: string; partnerName: string }) {
-  const { rows: notes, setRows } = useCoupleTable<Note>("notes", {
+  const { rows: notes } = useCoupleTable<Note>("notes", {
     orderBy: "created_at",
     descending: true,
     limit: 20,
   });
   const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function gonder() {
     const body = text.trim();
     if (!body) return;
     setError(null);
-    setSending(true);
-    const { error } = await supabase.from("notes").insert({ body });
-    setSending(false);
-    if (error) return setError(errorMessage(error));
     setText("");
+    const { error } = await offlineInsert("notes", { body }, { author_id: me });
+    if (error) {
+      setText(body);
+      setError(error);
+    }
   }
 
   async function sil(note: Note) {
     if (note.author_id !== me) return;
     if (!(await confirm("Notu sil", "Bu not ikiniz için de silinecek.", "Sil")))
       return;
-    setRows((rows) => rows.filter((r) => r.id !== note.id));
-    const { error } = await supabase.from("notes").delete().eq("id", note.id);
-    if (error) setError(errorMessage(error));
+    const { error } = await offlineDelete("notes", [note.id]);
+    if (error) setError(error);
   }
 
   return (
@@ -311,12 +289,7 @@ function NotesCard({ me, partnerName }: { me?: string; partnerName: string }) {
         style={[styles.input, { minHeight: 70, textAlignVertical: "top" }]}
       />
       <Message text={error} />
-      <Button
-        title="Notu bırak 💌"
-        onPress={gonder}
-        loading={sending}
-        disabled={!text.trim()}
-      />
+      <Button title="Notu bırak 💌" onPress={gonder} disabled={!text.trim()} />
 
       {notes.length === 0 ? <Body muted>Henüz not yok.</Body> : null}
       {notes.map((n) => {

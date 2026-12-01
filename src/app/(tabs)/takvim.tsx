@@ -13,6 +13,7 @@ import {
   todayISO,
   WEEKDAYS_SHORT,
 } from "@/lib/dates";
+import { expandRange } from "@/lib/recurrence";
 import type { CalendarEvent } from "@/lib/supabase";
 
 export default function TakvimEkrani() {
@@ -27,14 +28,18 @@ export default function TakvimEkrani() {
     orderBy: "event_date",
   });
 
-  const byDate = useMemo(() => {
-    const map = new Map<string, CalendarEvent[]>();
-    for (const e of events)
-      map.set(e.event_date, [...(map.get(e.event_date) ?? []), e]);
-    return map;
-  }, [events]);
-
   const cells = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor]);
+  // Görünen ayın günleri için (tekrarlayanlar dahil) etkinlikler.
+  const byDate = useMemo(() => {
+    const days = cells.filter((c): c is string => c !== null);
+    const range = expandRange(events, days[0], days[days.length - 1]);
+    // Seçili gün başka bir aydaysa onu da ekle.
+    if (!range.has(selected)) {
+      const extra = expandRange(events, selected, selected).get(selected);
+      if (extra) range.set(selected, extra);
+    }
+    return range;
+  }, [events, cells, selected]);
   const dayEvents = sortEvents(byDate.get(selected) ?? []);
 
   function shiftMonth(delta: number) {

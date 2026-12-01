@@ -2,12 +2,21 @@ import { router } from "expo-router";
 import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { Countdowns } from "@/components/Countdowns";
 import { EventRow, sortEvents } from "@/components/EventRow";
 import { Body, Button, colors, Screen, Title } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { addDays, formatLongDate, timeAgo, todayISO } from "@/lib/dates";
 import { moodInfo } from "@/lib/moods";
-import type { CalendarEvent, List, ListItem, Mood, Note } from "@/lib/supabase";
+import { occursOn } from "@/lib/recurrence";
+import type {
+  CalendarEvent,
+  Couple,
+  List,
+  ListItem,
+  Mood,
+  Note,
+} from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
 function greeting(): string {
@@ -45,12 +54,16 @@ export default function BugunEkrani() {
   const partnerMood = moods.find((m) => m.user_id === partner?.id);
   const partnerNote = notes.find((n) => n.author_id === partner?.id);
 
+  const { rows: couples } = useCoupleTable<Couple>("couples", {
+    orderBy: "created_at",
+  });
+
   const todays = useMemo(
-    () => sortEvents(events.filter((e) => e.event_date === today)),
+    () => sortEvents(events.filter((e) => occursOn(e, today))),
     [events, today],
   );
   const tomorrowCount = useMemo(
-    () => events.filter((e) => e.event_date === tomorrow).length,
+    () => events.filter((e) => occursOn(e, tomorrow)).length,
     [events, tomorrow],
   );
 
@@ -74,6 +87,8 @@ export default function BugunEkrani() {
           {partner ? `${partner.display_name} ile birlikte 💞` : ""}
         </Body>
       </View>
+
+      <Countdowns events={events} couple={couples[0] ?? null} today={today} />
 
       {(partnerMood || partnerNote) && (
         <Pressable
