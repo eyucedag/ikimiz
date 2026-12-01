@@ -1,24 +1,27 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { View } from 'react-native';
+import { router } from "expo-router";
+import { useState } from "react";
+import { View } from "react-native";
 
-import { Body, Button, Field, Message, Screen, Title } from '@/components/ui';
-import { errorMessage, supabase } from '@/lib/supabase';
+import { Body, Button, Field, Message, Screen, Title } from "@/components/ui";
+import { errorMessage, supabase } from "@/lib/supabase";
 
 export default function GirisEkrani() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function girisYap() {
     setError(null);
     if (!email.trim() || !password) {
-      setError('E-posta ve parolanızı girin.');
+      setError("E-posta ve parolanızı girin.");
       return;
     }
     setLoading(true);
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const { error } = await supabase.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
     setLoading(false);
     // Başarılıysa kök yerleşim oturumu görüp yönlendirir.
     if (error) setError(errorMessage(error));
@@ -28,7 +31,9 @@ export default function GirisEkrani() {
     <Screen>
       <View style={{ marginTop: 48, gap: 8 }}>
         <Title>İkimiz</Title>
-        <Body muted>Günlük hayatınızı birlikte düzenleyin, anılarınızı biriktirin.</Body>
+        <Body muted>
+          Günlük hayatınızı birlikte düzenleyin, anılarınızı biriktirin.
+        </Body>
       </View>
 
       <Field
@@ -53,11 +58,19 @@ export default function GirisEkrani() {
       <Message text={error} />
       <Button title="Giriş yap" onPress={girisYap} loading={loading} />
 
-      <Button title="Parolamı unuttum" variant="link" onPress={() => router.push('/sifremi-unuttum')} />
+      <Button
+        title="Parolamı unuttum"
+        variant="link"
+        onPress={() => router.push("/sifremi-unuttum")}
+      />
 
       <View style={{ flex: 1 }} />
       <Body muted>Hesabın yok mu?</Body>
-      <Button title="Hesap oluştur" variant="secondary" onPress={() => router.push('/kayit')} />
+      <Button
+        title="Hesap oluştur"
+        variant="secondary"
+        onPress={() => router.push("/kayit")}
+      />
     </Screen>
   );
 }

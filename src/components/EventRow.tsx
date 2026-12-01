@@ -1,20 +1,22 @@
-import { router } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { router } from "expo-router";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
-import { colors } from '@/components/ui';
-import { formatTime } from '@/lib/dates';
-import type { CalendarEvent } from '@/lib/supabase';
+import { colors } from "@/components/ui";
+import { formatTime } from "@/lib/dates";
+import type { CalendarEvent } from "@/lib/supabase";
 
 export function EventRow({ event }: { event: CalendarEvent }) {
   const time = event.start_time
     ? event.end_time
       ? `${formatTime(event.start_time)}–${formatTime(event.end_time)}`
       : formatTime(event.start_time)
-    : 'Tüm gün';
+    : "Tüm gün";
   return (
     <Pressable
       accessibilityRole="button"
-      onPress={() => router.push({ pathname: '/etkinlik', params: { id: event.id } })}
+      onPress={() =>
+        router.push({ pathname: "/etkinlik", params: { id: event.id } })
+      }
       style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}
     >
       <Text style={styles.time}>{time}</Text>
@@ -32,12 +34,16 @@ export function EventRow({ event }: { event: CalendarEvent }) {
 
 /** Tüm gün etkinlikleri önce, sonra saate göre. */
 export function sortEvents(events: CalendarEvent[]): CalendarEvent[] {
-  return [...events].sort((a, b) => (a.start_time ?? '').localeCompare(b.start_time ?? '') || a.created_at.localeCompare(b.created_at));
+  return [...events].sort(
+    (a, b) =>
+      (a.start_time ?? "").localeCompare(b.start_time ?? "") ||
+      a.created_at.localeCompare(b.created_at),
+  );
 }
 
 const styles = StyleSheet.create({
   row: {
-    flexDirection: 'row',
+    flexDirection: "row",
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 14,
@@ -48,8 +54,8 @@ const styles = StyleSheet.create({
     borderLeftWidth: 4,
     borderLeftColor: colors.primary,
   },
-  time: { width: 92, fontSize: 14, fontWeight: '600', color: colors.primary },
+  time: { width: 92, fontSize: 14, fontWeight: "600", color: colors.primary },
   body: { flex: 1, gap: 2 },
-  title: { fontSize: 16, color: colors.text, fontWeight: '500' },
+  title: { fontSize: 16, color: colors.text, fontWeight: "500" },
   note: { fontSize: 13, color: colors.muted },
 });

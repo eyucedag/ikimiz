@@ -1,11 +1,12 @@
-import { Stack } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { Stack } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import { colors } from '@/components/ui';
-import { isSupabaseConfigured } from '@/lib/supabase';
-import { AuthProvider, useAuth } from '@/providers/AuthProvider';
+import { colors } from "@/components/ui";
+import { isSupabaseConfigured } from "@/lib/supabase";
+import { AuthProvider, useAuth } from "@/providers/AuthProvider";
+import { NotificationsBridge } from "@/providers/NotificationsBridge";
 
 function RootNavigator() {
   const { loading, session, profile } = useAuth();
@@ -22,30 +23,50 @@ function RootNavigator() {
   const paired = Boolean(profile?.couple_id);
 
   return (
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
-      {/* Oturum yok → giriş/kayıt */}
-      <Stack.Protected guard={!signedIn}>
-        <Stack.Screen name="(auth)" />
-      </Stack.Protected>
+    <>
+      {signedIn && paired && <NotificationsBridge />}
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.bg },
+        }}
+      >
+        {/* Oturum yok → giriş/kayıt */}
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="(auth)" />
+        </Stack.Protected>
 
-      {/* Oturum var ama eş yok → eşleşme */}
-      <Stack.Protected guard={signedIn && !paired}>
-        <Stack.Screen name="eslestir" />
-      </Stack.Protected>
+        {/* Oturum var ama eş yok → eşleşme */}
+        <Stack.Protected guard={signedIn && !paired}>
+          <Stack.Screen name="eslestir" />
+        </Stack.Protected>
 
-      {/* Eşleşmiş → uygulama */}
-      <Stack.Protected guard={signedIn && paired}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen
-          name="etkinlik"
-          options={{ presentation: 'modal', headerShown: true, title: 'Etkinlik', headerTintColor: colors.primary }}
-        />
-        <Stack.Screen
-          name="liste/[id]"
-          options={{ headerShown: true, title: '', headerTintColor: colors.primary, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false, headerStyle: { backgroundColor: colors.bg } }}
-        />
-      </Stack.Protected>
-    </Stack>
+        {/* Eşleşmiş → uygulama */}
+        <Stack.Protected guard={signedIn && paired}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen
+            name="etkinlik"
+            options={{
+              presentation: "modal",
+              headerShown: true,
+              title: "Etkinlik",
+              headerTintColor: colors.primary,
+            }}
+          />
+          <Stack.Screen
+            name="liste/[id]"
+            options={{
+              headerShown: true,
+              title: "",
+              headerTintColor: colors.primary,
+              headerBackButtonDisplayMode: "minimal",
+              headerShadowVisible: false,
+              headerStyle: { backgroundColor: colors.bg },
+            }}
+          />
+        </Stack.Protected>
+      </Stack>
+    </>
   );
 }
 
@@ -60,8 +81,11 @@ export default function RootLayout() {
       ) : (
         <View style={styles.center}>
           <Text style={styles.warn}>
-            Supabase ayarlanmamış. Proje kökünde .env dosyası oluşturup EXPO_PUBLIC_SUPABASE_URL ve
-            EXPO_PUBLIC_SUPABASE_ANON_KEY değerlerini girin (.env.example'a bakın), sonra Expo'yu yeniden başlatın.
+            Supabase ayarlanmamış. Proje kökünde .env dosyası oluşturup
+            EXPO_PUBLIC_SUPABASE_URL ve EXPO_PUBLIC_SUPABASE_ANON_KEY
+            {
+              "değerlerini girin (.env.example'a bakın), sonra Expo'yu yeniden başlatın."
+            }
           </Text>
         </View>
       )}
@@ -70,6 +94,17 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, padding: 24 },
-  warn: { fontSize: 16, lineHeight: 22, color: colors.text, textAlign: 'center' },
+  center: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.bg,
+    padding: 24,
+  },
+  warn: {
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.text,
+    textAlign: "center",
+  },
 });

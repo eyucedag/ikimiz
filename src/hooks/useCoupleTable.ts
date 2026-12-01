@@ -1,13 +1,19 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import { errorMessage, supabase } from '@/lib/supabase';
-import { useAuth } from '@/providers/AuthProvider';
+import { errorMessage, supabase } from "@/lib/supabase";
+import { useAuth } from "@/providers/AuthProvider";
 
 type Options = {
-  /** Sıralama sütunu (artan). */
+  /** Sıralama sütunu. */
   orderBy: string;
+  /** Varsayılan: artan. */
+  descending?: boolean;
+  /** En fazla kaç satır. */
+  limit?: number;
   /** Ek eşitlik filtresi, ör. { list_id: '…' } */
   match?: Record<string, string>;
+  /** Büyük-eşit filtresi, ör. { created_at: bugünün başlangıcı } */
+  since?: Record<string, string>;
 };
 
 /**
@@ -15,10 +21,18 @@ type Options = {
  * (Supabase Realtime) birkaç yüz milisaniye içinde ekrana yansır.
  * Satır güvenliği (RLS) sorguyu zaten yalnızca bu çiftin verisiyle sınırlar.
  */
-export function useCoupleTable<T extends { id: string }>(table: string, { orderBy, match }: Options) {
+export function useCoupleTable<T extends { id: string }>(
+  table: string,
+  { orderBy, descending = false, limit, match, since }: Options,
+) {
   const { profile } = useAuth();
   const coupleId = profile?.couple_id ?? null;
-  const matchKey = JSON.stringify(match ?? {});
+  const matchKey = JSON.stringify({
+    match: match ?? {},
+    since: since ?? {},
+    descending,
+    limit: limit ?? null,
+  });
 
   const [rows, setRows] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,17 +41,31 @@ export function useCoupleTable<T extends { id: string }>(table: string, { orderB
   const instanceId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const load = useCallback(async () => {
-    if (!coupleId) return;
-    let query = supabase.from(table).select('*').order(orderBy, { ascending: true });
-    for (const [col, val] of Object.entries(JSON.parse(matchKey) as Record<string, string>)) query = query.eq(col, val);
-    const { data, error } = await query;
-    if (error) setError(errorMessage(error));
-    else {
-      setError(null);
-      setRows((data ?? []) as T[]);
-    }
-    setLoading(false);
+  const load = useCallback(() => {
+    if (!coupleId) return Promise.resolve();
+    const opts = JSON.parse(matchKey) as {
+      match: Record<string, string>;
+      since: Record<string, string>;
+      descending: boolean;
+      limit: number | null;
+    };
+    let query = supabase
+      .from(table)
+      .select("*")
+      .order(orderBy, { ascending: !opts.descending });
+    for (const [col, val] of Object.entries(opts.match))
+      query = query.eq(col, val);
+    for (const [col, val] of Object.entries(opts.since))
+      query = query.gte(col, val);
+    if (opts.limit) query = query.limit(opts.limit);
+    return query.then(({ data, error }) => {
+      if (error) setError(errorMessage(error));
+      else {
+        setError(null);
+        setRows((data ?? []) as T[]);
+      }
+      setLoading(false);
+    });
   }, [table, orderBy, matchKey, coupleId]);
 
   useEffect(() => {
@@ -46,7 +74,7 @@ export function useCoupleTable<T extends { id: string }>(table: string, { orderB
     // Değişiklik gelince yeniden yükle; art arda gelen olayları tek sorguda birleştir.
     const channel = supabase
       .channel(`${table}:${coupleId}:${matchKey}:${instanceId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table }, () => {
+      .on("postgres_changes", { event: "*", schema: "public", table }, () => {
         if (timer.current) clearTimeout(timer.current);
         timer.current = setTimeout(load, 150);
       })

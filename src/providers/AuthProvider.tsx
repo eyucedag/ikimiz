@@ -1,7 +1,16 @@
-import type { Session } from '@supabase/supabase-js';
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import type { Session } from "@supabase/supabase-js";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 
-import { supabase, type Profile } from '@/lib/supabase';
+import { unregisterPushToken } from "@/lib/notifications";
+import { supabase, type Profile } from "@/lib/supabase";
 
 type AuthState = {
   /** İlk oturum ve profil yüklemesi bitene kadar true. */
@@ -21,7 +30,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [partner, setPartner] = useState<Profile | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
-  const [profileLoaded, setProfileLoaded] = useState(false);
+  // Profilin hangi kullanıcı için yüklendiği; oturum değişince eski profil gösterilmez.
+  const [profileLoadedFor, setProfileLoadedFor] = useState<string | null>(null);
 
   const userId = session?.user.id ?? null;
 
@@ -30,40 +40,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session);
       setSessionLoaded(true);
     });
-    const { data } = supabase.auth.onAuthStateChange((_event, next) => setSession(next));
+    const { data } = supabase.auth.onAuthStateChange((_event, next) =>
+      setSession(next),
+    );
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const refreshProfile = useCallback(async () => {
-    if (!userId) {
-      setProfile(null);
-      setPartner(null);
-      setProfileLoaded(true);
-      return;
-    }
+  const refreshProfile = useCallback(async (): Promise<void> => {
+    if (!userId) return;
     // RLS gereği bu sorgu yalnızca kendi profilimi ve (varsa) eşiminkini döndürür.
-    const { data, error } = await supabase.from('profiles').select('*');
-    if (!error && data) {
-      const me = data.find((p) => p.id === userId) ?? null;
-      setProfile(me);
-      setPartner(me?.couple_id ? (data.find((p) => p.id !== userId && p.couple_id === me.couple_id) ?? null) : null);
-    }
-    setProfileLoaded(true);
+    return supabase
+      .from("profiles")
+      .select("*")
+      .then(({ data, error }) => {
+        if (!error && data) {
+          const me = data.find((p) => p.id === userId) ?? null;
+          setProfile(me);
+          setPartner(
+            me?.couple_id
+              ? (data.find(
+                  (p) => p.id !== userId && p.couple_id === me.couple_id,
+                ) ?? null)
+              : null,
+          );
+        }
+        setProfileLoadedFor(userId);
+      });
   }, [userId]);
 
   useEffect(() => {
-    setProfileLoaded(false);
     refreshProfile();
   }, [refreshProfile]);
+
+  const currentProfile = profile?.id === userId ? profile : null;
+  const currentPartner = currentProfile?.couple_id ? partner : null;
 
   // Canlı senkron: eşim davet kodumu girdiğinde ya da eşleşme bittiğinde ekran kendiliğinden güncellensin.
   useEffect(() => {
     if (!userId) return;
     const channel = supabase
       .channel(`profile:${userId}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
-        refreshProfile();
-      })
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "profiles" },
+        () => {
+          refreshProfile();
+        },
+      )
       .subscribe();
     return () => {
       supabase.removeChannel(channel);
@@ -71,19 +94,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [userId, refreshProfile]);
 
   const signOut = useCallback(async () => {
+    await unregisterPushToken().catch(() => {});
     await supabase.auth.signOut();
   }, []);
 
   const value = useMemo<AuthState>(
     () => ({
-      loading: !sessionLoaded || (Boolean(userId) && !profileLoaded),
+      loading:
+        !sessionLoaded || (Boolean(userId) && profileLoadedFor !== userId),
       session,
-      profile,
-      partner,
+      profile: currentProfile,
+      partner: currentPartner,
       refreshProfile,
       signOut,
     }),
-    [sessionLoaded, profileLoaded, userId, session, profile, partner, refreshProfile, signOut],
+    [
+      sessionLoaded,
+      profileLoadedFor,
+      userId,
+      session,
+      currentProfile,
+      currentPartner,
+      refreshProfile,
+      signOut,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -91,6 +125,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth, AuthProvider içinde kullanılmalı');
+  if (!ctx) throw new Error("useAuth, AuthProvider içinde kullanılmalı");
   return ctx;
 }

@@ -1,18 +1,39 @@
 // Tarihler veritabanında 'YYYY-AA-GG' (date) ve 'SS:DD[:ss]' (time) olarak tutulur;
 // cihazın yerel saatine göre yorumlanır.
 
-export const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
-export const WEEKDAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-const WEEKDAYS = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+export const MONTHS = [
+  "Ocak",
+  "Şubat",
+  "Mart",
+  "Nisan",
+  "Mayıs",
+  "Haziran",
+  "Temmuz",
+  "Ağustos",
+  "Eylül",
+  "Ekim",
+  "Kasım",
+  "Aralık",
+];
+export const WEEKDAYS_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+const WEEKDAYS = [
+  "Pazar",
+  "Pazartesi",
+  "Salı",
+  "Çarşamba",
+  "Perşembe",
+  "Cuma",
+  "Cumartesi",
+];
 
-const pad = (n: number) => String(n).padStart(2, '0');
+const pad = (n: number) => String(n).padStart(2, "0");
 
 export function toISODate(d: Date): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export function fromISODate(s: string): Date {
-  const [y, m, d] = s.split('-').map(Number);
+  const [y, m, d] = s.split("-").map(Number);
   return new Date(y, m - 1, d);
 }
 
@@ -34,12 +55,12 @@ export function formatLongDate(iso: string): string {
 
 /** '09:30:00' → '09:30' */
 export function formatTime(t: string | null): string {
-  return t ? t.slice(0, 5) : '';
+  return t ? t.slice(0, 5) : "";
 }
 
 /** Kullanıcı girdisini 'SS:DD' biçimine çevirir; '9' → '09:00', '930' → '09:30'. Geçersizse null. */
 export function parseTimeInput(input: string): string | null {
-  const digits = input.replace(/\D/g, '');
+  const digits = input.replace(/\D/g, "");
   if (!digits) return null;
   let h: number;
   let m: number;
@@ -60,7 +81,23 @@ export function monthGrid(year: number, month: number): (string | null)[] {
   const offset = (first.getDay() + 6) % 7; // Pazartesi = 0
   const days = new Date(year, month + 1, 0).getDate();
   const cells: (string | null)[] = Array(offset).fill(null);
-  for (let d = 1; d <= days; d++) cells.push(toISODate(new Date(year, month, d)));
+  for (let d = 1; d <= days; d++)
+    cells.push(toISODate(new Date(year, month, d)));
   while (cells.length % 7) cells.push(null);
   return cells;
+}
+
+/** "az önce", "5 dk önce", "3 sa önce", "dün 21:40", "28 Kasım" */
+export function timeAgo(isoTimestamp: string, now = new Date()): string {
+  const d = new Date(isoTimestamp);
+  const diff = Math.max(0, (now.getTime() - d.getTime()) / 1000);
+  if (diff < 60) return "az önce";
+  if (diff < 3600) return `${Math.floor(diff / 60)} dk önce`;
+  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  if (toISODate(d) === toISODate(now))
+    return `${Math.floor(diff / 3600)} sa önce`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (toISODate(d) === toISODate(yesterday)) return `dün ${hm}`;
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }

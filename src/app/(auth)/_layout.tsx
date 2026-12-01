@@ -1,6 +1,6 @@
-import { Stack } from 'expo-router';
+import { Stack } from "expo-router";
 
-import { colors } from '@/components/ui';
+import { colors } from "@/components/ui";
 
 export default function AuthLayout() {
   return (
@@ -9,8 +9,8 @@ export default function AuthLayout() {
         headerShadowVisible: false,
         headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.primary,
-        headerTitle: '',
-        headerBackButtonDisplayMode: 'minimal',
+        headerTitle: "",
+        headerBackButtonDisplayMode: "minimal",
         contentStyle: { backgroundColor: colors.bg },
       }}
     >

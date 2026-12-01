@@ -1,24 +1,33 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Share, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from "react";
+import { Share, StyleSheet, Text, View } from "react-native";
 
-import { Body, Button, Card, colors, Field, Message, Screen, Title } from '@/components/ui';
-import { errorMessage, supabase, type Invite } from '@/lib/supabase';
-import { useAuth } from '@/providers/AuthProvider';
+import {
+  Body,
+  Button,
+  Card,
+  colors,
+  Field,
+  Message,
+  Screen,
+  Title,
+} from "@/components/ui";
+import { errorMessage, supabase, type Invite } from "@/lib/supabase";
+import { useAuth } from "@/providers/AuthProvider";
 
 export default function EslestirEkrani() {
   const { profile, refreshProfile, signOut } = useAuth();
   const [invite, setInvite] = useState<Invite | null>(null);
   const [creating, setCreating] = useState(false);
-  const [code, setCode] = useState('');
+  const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   // Daha önce oluşturulmuş ve süresi dolmamış davet varsa göster.
   useEffect(() => {
     supabase
-      .from('invites')
-      .select('*')
-      .gt('expires_at', new Date().toISOString())
+      .from("invites")
+      .select("*")
+      .gt("expires_at", new Date().toISOString())
       .maybeSingle()
       .then(({ data }) => setInvite(data));
   }, []);
@@ -26,7 +35,7 @@ export default function EslestirEkrani() {
   const kodOlustur = useCallback(async () => {
     setError(null);
     setCreating(true);
-    const { data, error } = await supabase.rpc('create_invite');
+    const { data, error } = await supabase.rpc("create_invite");
     setCreating(false);
     if (error) return setError(errorMessage(error));
     setInvite(data as Invite);
@@ -42,9 +51,11 @@ export default function EslestirEkrani() {
   async function katil() {
     setError(null);
     const clean = code.trim().toUpperCase();
-    if (clean.length !== 6) return setError('Davet kodu 6 karakter olmalı.');
+    if (clean.length !== 6) return setError("Davet kodu 6 karakter olmalı.");
     setJoining(true);
-    const { error } = await supabase.rpc('join_with_code', { invite_code: clean });
+    const { error } = await supabase.rpc("join_with_code", {
+      invite_code: clean,
+    });
     if (error) {
       setJoining(false);
       return setError(errorMessage(error));
@@ -58,20 +69,39 @@ export default function EslestirEkrani() {
   return (
     <Screen>
       <Title>Merhaba {profile?.display_name} 👋</Title>
-      <Body muted>İkimiz'i kullanmak için eşinle eşleşmen gerekiyor. Biriniz kod oluşturur, diğeriniz o kodu girer.</Body>
+      <Body muted>
+        {
+          "İkimiz'i kullanmak için eşinle eşleşmen gerekiyor. Biriniz kod oluşturur, diğeriniz o kodu girer."
+        }
+      </Body>
 
       <Card>
         <Text style={styles.cardTitle}>Davet kodu oluştur</Text>
         {invite ? (
           <>
-            <Text style={styles.code} selectable accessibilityLabel={`Davet kodu ${invite.code.split('').join(' ')}`}>
+            <Text
+              style={styles.code}
+              selectable
+              accessibilityLabel={`Davet kodu ${invite.code.split("").join(" ")}`}
+            >
               {invite.code}
             </Text>
             <Body muted>
-              Bu kodu eşinle paylaş. {expiresAt?.toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} tarihine kadar geçerli. Eşin kodu girdiğinde ekranın kendiliğinden açılacak.
+              Bu kodu eşinle paylaş.{" "}
+              {expiresAt?.toLocaleString("tr-TR", {
+                dateStyle: "short",
+                timeStyle: "short",
+              })}{" "}
+              tarihine kadar geçerli. Eşin kodu girdiğinde ekranın kendiliğinden
+              açılacak.
             </Body>
             <Button title="Kodu paylaş" onPress={kodPaylas} />
-            <Button title="Yeni kod oluştur" variant="link" onPress={kodOlustur} loading={creating} />
+            <Button
+              title="Yeni kod oluştur"
+              variant="link"
+              onPress={kodOlustur}
+              loading={creating}
+            />
           </>
         ) : (
           <Button title="Kod oluştur" onPress={kodOlustur} loading={creating} />
@@ -105,9 +135,16 @@ export default function EslestirEkrani() {
 }
 
 const styles = StyleSheet.create({
-  cardTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
-  code: { fontSize: 40, fontWeight: '800', letterSpacing: 8, color: colors.primary, textAlign: 'center', paddingVertical: 8 },
-  divider: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  cardTitle: { fontSize: 18, fontWeight: "700", color: colors.text },
+  code: {
+    fontSize: 40,
+    fontWeight: "800",
+    letterSpacing: 8,
+    color: colors.primary,
+    textAlign: "center",
+    paddingVertical: 8,
+  },
+  divider: { flexDirection: "row", alignItems: "center", gap: 12 },
   line: { flex: 1, height: 1, backgroundColor: colors.border },
   or: { color: colors.muted },
 });
