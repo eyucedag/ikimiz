@@ -1,0 +1,67 @@
+import { Stack } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+
+import { colors } from '@/components/ui';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { AuthProvider, useAuth } from '@/providers/AuthProvider';
+
+function RootNavigator() {
+  const { loading, session, profile } = useAuth();
+
+  if (loading) {
+    return (
+      <View style={styles.center}>
+        <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  const signedIn = Boolean(session);
+  const paired = Boolean(profile?.couple_id);
+
+  return (
+    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+      {/* Oturum yok → giriş/kayıt */}
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="(auth)" />
+      </Stack.Protected>
+
+      {/* Oturum var ama eş yok → eşleşme */}
+      <Stack.Protected guard={signedIn && !paired}>
+        <Stack.Screen name="eslestir" />
+      </Stack.Protected>
+
+      {/* Eşleşmiş → uygulama */}
+      <Stack.Protected guard={signedIn && paired}>
+        <Stack.Screen name="(tabs)" />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      {isSupabaseConfigured ? (
+        <AuthProvider>
+          <RootNavigator />
+        </AuthProvider>
+      ) : (
+        <View style={styles.center}>
+          <Text style={styles.warn}>
+            Supabase ayarlanmamış. Proje kökünde .env dosyası oluşturup EXPO_PUBLIC_SUPABASE_URL ve
+            EXPO_PUBLIC_SUPABASE_ANON_KEY değerlerini girin (.env.example'a bakın), sonra Expo'yu yeniden başlatın.
+          </Text>
+        </View>
+      )}
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg, padding: 24 },
+  warn: { fontSize: 16, lineHeight: 22, color: colors.text, textAlign: 'center' },
+});
