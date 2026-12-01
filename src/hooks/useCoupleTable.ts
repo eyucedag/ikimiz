@@ -1,19 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
-import {
-  applyOps,
-  onReconnect,
-  readCache,
-  useOfflineState,
-  writeCache,
-} from "@/lib/offline";
+import { onTableChange } from "@/lib/db";
 import { errorMessage, supabase } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -38,11 +25,10 @@ type ParsedOptions = {
 };
 
 /**
- * Çiftin bir tablosunu yükler ve canlı tutar:
- * - eşin yaptığı her değişiklik (Supabase Realtime) birkaç yüz milisaniye içinde ekrana yansır;
- * - son başarılı sonuç cihazda saklanır, internet yokken o gösterilir;
- * - henüz gönderilmemiş (çevrimdışı) değişiklikler ekranda hemen görünür.
- * Satır güvenliği (RLS) sorguyu zaten yalnızca bu çiftin verisiyle sınırlar.
+ * Çiftin bir tablosunu yükler ve canlı tutar: eşin yaptığı her değişiklik
+ * (Supabase Realtime) birkaç yüz milisaniye içinde, bu cihazdan yapılan değişiklik
+ * ise hemen ekrana yansır. Satır güvenliği (RLS) sorguyu zaten yalnızca bu çiftin
+ * verisiyle sınırlar.
  */
 export function useCoupleTable<T extends { id: string }>(
   table: string,
@@ -56,12 +42,10 @@ export function useCoupleTable<T extends { id: string }>(
     descending,
     limit: limit ?? null,
   });
-  const cacheKey = `${coupleId}:${table}:${orderBy}:${optsKey}`;
 
-  const [serverRows, setServerRows] = useState<T[]>([]);
+  const [rows, setRows] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const fromServer = useRef(false);
   // Aynı tabloyu dinleyen birden çok ekran olabilir; her birinin kanalı ayrı olmalı.
   const instanceId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -79,30 +63,14 @@ export function useCoupleTable<T extends { id: string }>(
       query = query.gte(col, val);
     if (opts.limit) query = query.limit(opts.limit);
     return query.then(({ data, error }) => {
-      if (error) {
-        // Bağlantı hatası: önbellekteki veri gösterilmeye devam eder, uyarıyı banner verir.
-        if (error.code) setError(errorMessage(error));
-      } else {
-        fromServer.current = true;
+      if (error) setError(errorMessage(error));
+      else {
         setError(null);
-        setServerRows((data ?? []) as T[]);
-        writeCache(cacheKey, data ?? []);
+        setRows((data ?? []) as T[]);
       }
       setLoading(false);
     });
-  }, [table, orderBy, optsKey, coupleId, cacheKey]);
-
-  // Önce önbellek (anında), sonra sunucu.
-  useEffect(() => {
-    if (!coupleId) return;
-    fromServer.current = false;
-    readCache<T[]>(cacheKey).then((cached) => {
-      if (cached && !fromServer.current) {
-        setServerRows(cached);
-        setLoading(false);
-      }
-    });
-  }, [cacheKey, coupleId]);
+  }, [table, orderBy, optsKey, coupleId]);
 
   useEffect(() => {
     if (!coupleId) return;
@@ -116,19 +84,15 @@ export function useCoupleTable<T extends { id: string }>(
       .channel(`${table}:${coupleId}:${instanceId}`)
       .on("postgres_changes", { event: "*", schema: "public", table }, schedule)
       .subscribe();
-    const offReconnect = onReconnect(schedule);
+    const offLocal = onTableChange(table, () => {
+      load();
+    });
     return () => {
       if (timer.current) clearTimeout(timer.current);
-      offReconnect();
+      offLocal();
       supabase.removeChannel(channel);
     };
   }, [table, coupleId, instanceId, load]);
-
-  const { ops } = useOfflineState();
-  const rows = useMemo(() => {
-    const opts = JSON.parse(optsKey) as ParsedOptions;
-    return applyOps(serverRows, table, ops, { orderBy, ...opts });
-  }, [serverRows, table, ops, orderBy, optsKey]);
 
   return { rows, loading, error, reload: load };
 }

@@ -7,7 +7,7 @@ import { Body, Button, colors, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { formatFullDate } from "@/lib/dates";
 import { agoText } from "@/lib/recurrence";
-import { offlineDelete } from "@/lib/offline";
+import { deleteRows } from "@/lib/db";
 import { removePhoto } from "@/lib/photos";
 import type { Memory } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
@@ -48,7 +48,7 @@ export default function AniEkrani() {
 
   async function sil() {
     if (!memory || !(await confirmDelete())) return;
-    const { error } = await offlineDelete("memories", [memory.id]);
+    const { error } = await deleteRows("memories", [memory.id]);
     if (error) return setError(error);
     await removePhoto(memory.photo_path);
     router.back();

@@ -13,14 +13,12 @@ import {
   Title,
 } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
-import { useAuth } from "@/providers/AuthProvider";
-import { newId, offlineInsert } from "@/lib/offline";
+import { insertRow, newId } from "@/lib/db";
 import { type List, type ListItem } from "@/lib/supabase";
 
 const EMOJIS = ["🛒", "🏠", "✈️", "🎬", "🎁", "🍽️", "💡", "📝"];
 
 export default function ListelerEkrani() {
-  const { profile } = useAuth();
   const { rows: lists, error: listsError } = useCoupleTable<List>("lists", {
     orderBy: "created_at",
   });
@@ -43,17 +41,16 @@ export default function ListelerEkrani() {
   async function listeOlustur() {
     setError(null);
     if (!title.trim()) return setError("Listeye bir ad verin.");
-    // Kimlik cihazda üretilir; liste çevrimdışıyken de hemen açılır.
     const id = newId();
+    const { error } = await insertRow("lists", {
+      id,
+      title: title.trim(),
+      emoji,
+    });
+    if (error) return setError(error);
     setTitle("");
     setAdding(false);
     router.push({ pathname: "/liste/[id]", params: { id } });
-    const { error } = await offlineInsert(
-      "lists",
-      { id, title: title.trim(), emoji },
-      { created_by: profile?.id },
-    );
-    if (error) setError(error);
   }
 
   return (

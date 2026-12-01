@@ -6,7 +6,7 @@ import { Photo } from "@/components/Photo";
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
-import { newId, offlineInsert, offlineUpdate } from "@/lib/offline";
+import { insertRow, newId, updateRow } from "@/lib/db";
 import {
   pickPhoto,
   removePhoto,
@@ -104,12 +104,8 @@ function MemoryForm({
         photo_path: photoPath,
       };
       const { error } = initial
-        ? await offlineUpdate("memories", initial.id, row)
-        : await offlineInsert(
-            "memories",
-            { id: memoryId, ...row },
-            { created_by: profile.id, couple_id: profile.couple_id },
-          );
+        ? await updateRow("memories", initial.id, row)
+        : await insertRow("memories", { id: memoryId, ...row });
       if (error) {
         if (photo && photoPath) await removePhoto(photoPath);
         return setError(error);

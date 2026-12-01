@@ -19,10 +19,9 @@ import {
   parseTimeInput,
   todayISO,
 } from "@/lib/dates";
-import { offlineDelete, offlineInsert, offlineUpdate } from "@/lib/offline";
+import { deleteRows, insertRow, updateRow } from "@/lib/db";
 import { REPEAT_OPTIONS, type Repeat } from "@/lib/recurrence";
 import type { CalendarEvent } from "@/lib/supabase";
-import { useAuth } from "@/providers/AuthProvider";
 
 function confirmDelete(recurring: boolean): Promise<boolean> {
   const message = recurring
@@ -67,7 +66,6 @@ function EventForm({
   initial: CalendarEvent | null;
   defaultDate: string;
 }) {
-  const { profile } = useAuth();
   const editing = Boolean(initial);
 
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -107,8 +105,8 @@ function EventForm({
     };
     setSaving(true);
     const { error } = initial
-      ? await offlineUpdate("events", initial.id, row)
-      : await offlineInsert("events", row, { created_by: profile?.id });
+      ? await updateRow("events", initial.id, row)
+      : await insertRow("events", row);
     setSaving(false);
     if (error) return setError(error);
     router.back();
@@ -116,7 +114,7 @@ function EventForm({
 
   async function sil() {
     if (!initial || !(await confirmDelete(initial.repeat !== "none"))) return;
-    const { error } = await offlineDelete("events", [initial.id]);
+    const { error } = await deleteRows("events", [initial.id]);
     if (error) return setError(error);
     router.back();
   }

@@ -17,12 +17,30 @@ const pushedHeader = {
 };
 
 function RootNavigator() {
-  const { loading, session, profile } = useAuth();
+  const { loading, session, profile, profileError, refreshProfile } = useAuth();
 
   if (loading) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={colors.primary} size="large" />
+      </View>
+    );
+  }
+
+  // Oturum var ama profil hiç alınamadı (ör. internet yok): eşleşme ekranına yanlışlıkla gitme.
+  if (session && !profile && profileError) {
+    return (
+      <View style={styles.center}>
+        <Text style={styles.warn}>
+          Bağlantı kurulamadı. İnternet bağlantını kontrol edip tekrar dene.
+        </Text>
+        <Text
+          style={styles.retry}
+          onPress={refreshProfile}
+          accessibilityRole="button"
+        >
+          Tekrar dene
+        </Text>
       </View>
     );
   }
@@ -129,6 +147,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.bg,
     padding: 24,
+  },
+  retry: {
+    marginTop: 16,
+    fontSize: 17,
+    fontWeight: "700",
+    color: colors.primary,
+    padding: 8,
   },
   warn: {
     fontSize: 16,

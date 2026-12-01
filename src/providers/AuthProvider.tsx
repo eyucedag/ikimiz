@@ -10,8 +10,7 @@ import {
 } from "react";
 
 import { unregisterPushToken } from "@/lib/notifications";
-import { clearOfflineData, readCache, writeCache } from "@/lib/offline";
-import { supabase, type Profile } from "@/lib/supabase";
+import { errorMessage, supabase, type Profile } from "@/lib/supabase";
 
 type AuthState = {
   /** İlk oturum ve profil yüklemesi bitene kadar true. */
@@ -20,6 +19,8 @@ type AuthState = {
   profile: Profile | null;
   /** Eşleşilmişse eşin profili. */
   partner: Profile | null;
+  /** Profil sunucudan alınamadıysa hata mesajı. */
+  profileError: string | null;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -32,6 +33,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [partner, setPartner] = useState<Profile | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   // Profilin hangi kullanıcı için yüklendiği; oturum değişince eski profil gösterilmez.
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [profileLoadedFor, setProfileLoadedFor] = useState<string | null>(null);
 
   const userId = session?.user.id ?? null;
@@ -53,15 +55,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return supabase
       .from("profiles")
       .select("*")
-      .then(async ({ data, error }) => {
-        let rows = data as Profile[] | null;
+      .then(({ data, error }) => {
+        const rows = data as Profile[] | null;
+        // Yüklenemezse (ör. internet yok) eldeki profil korunur; hiç yoksa ekranda hata gösterilir.
+        setProfileError(error ? errorMessage(error) : null);
         if (!error && rows) {
-          writeCache(`profil:${userId}`, rows);
-        } else {
-          // Çevrimdışı: son bilinen profil ve eş bilgisiyle devam et.
-          rows = await readCache<Profile[]>(`profil:${userId}`);
-        }
-        if (rows) {
           const me = rows.find((p) => p.id === userId) ?? null;
           setProfile(me);
           setPartner(
@@ -104,7 +102,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(async () => {
     await unregisterPushToken().catch(() => {});
     await supabase.auth.signOut();
-    await clearOfflineData();
   }, []);
 
   const value = useMemo<AuthState>(
@@ -114,6 +111,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       profile: currentProfile,
       partner: currentPartner,
+      profileError,
       refreshProfile,
       signOut,
     }),
@@ -124,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       currentProfile,
       currentPartner,
+      profileError,
       refreshProfile,
       signOut,
     ],

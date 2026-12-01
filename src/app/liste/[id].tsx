@@ -12,7 +12,7 @@ import {
 
 import { Body, Button, colors, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
-import { offlineDelete, offlineInsert, offlineUpdate } from "@/lib/offline";
+import { deleteRows, insertRow, updateRow } from "@/lib/db";
 import type { List, ListItem } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -67,19 +67,18 @@ export default function ListeEkrani() {
     setError(null);
     setText("");
     inputRef.current?.focus();
-    const { error } = await offlineInsert(
-      "list_items",
-      { list_id: id, text: clean },
-      { done: false, done_by: null, created_by: profile?.id },
-    );
+    const { error } = await insertRow("list_items", {
+      list_id: id,
+      text: clean,
+    });
+    if (error) setText(clean);
     if (error) setError(error);
   }
 
   async function degistir(item: ListItem) {
-    // Ekranda hemen değişir; işaretleyeni ve zamanı sunucu yazar.
-    const { error } = await offlineUpdate("list_items", item.id, {
+    // İşaretleyeni ve zamanı sunucu yazar.
+    const { error } = await updateRow("list_items", item.id, {
       done: !item.done,
-      ...(item.done ? { done_by: null } : { done_by: profile?.id ?? null }),
     });
     if (error) setError(error);
   }
@@ -87,7 +86,7 @@ export default function ListeEkrani() {
   async function maddeSil(item: ListItem) {
     if (!(await confirm("Maddeyi sil", `"${item.text}" silinsin mi?`, "Sil")))
       return;
-    const { error } = await offlineDelete("list_items", [item.id]);
+    const { error } = await deleteRows("list_items", [item.id]);
     if (error) setError(error);
   }
 
@@ -100,7 +99,7 @@ export default function ListeEkrani() {
       ))
     )
       return;
-    const { error } = await offlineDelete(
+    const { error } = await deleteRows(
       "list_items",
       done.map((d) => d.id),
     );
@@ -116,9 +115,9 @@ export default function ListeEkrani() {
       ))
     )
       return;
+    const { error } = await deleteRows("lists", [id]);
+    if (error) return setError(error);
     router.back();
-    const { error } = await offlineDelete("lists", [id]);
-    if (error) setError(error);
   }
 
   const renderItem = (item: ListItem) => {

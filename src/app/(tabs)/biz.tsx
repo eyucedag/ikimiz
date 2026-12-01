@@ -23,7 +23,7 @@ import {
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { fromISODate, timeAgo, todayISO } from "@/lib/dates";
 import { MOODS, moodInfo, type MoodKey } from "@/lib/moods";
-import { offlineDelete, offlineInsert } from "@/lib/offline";
+import { deleteRows, insertRow } from "@/lib/db";
 import { type Kiss, type Mood, type Note } from "@/lib/supabase";
 import { Avatar } from "@/components/Photo";
 import { useAuth } from "@/providers/AuthProvider";
@@ -117,15 +117,14 @@ function MoodCard({
   async function kaydet() {
     if (!selected) return setError("Bir ruh hâli seçin.");
     setError(null);
+    const { error } = await insertRow("moods", {
+      mood: selected,
+      note: note.trim() || null,
+    });
+    if (error) return setError(error);
     setEditing(false);
     setSelected(null);
     setNote("");
-    const { error } = await offlineInsert(
-      "moods",
-      { mood: selected, note: note.trim() || null },
-      { user_id: me },
-    );
-    if (error) setError(error);
   }
 
   return (
@@ -258,7 +257,7 @@ function KissCard({ me, partnerName }: { me?: string; partnerName: string }) {
       }),
     ]).start();
     // Anında sayılır; çevrimdışıysa bağlantı gelince gönderilir.
-    const { error } = await offlineInsert("kisses", {}, { sender_id: me });
+    const { error } = await insertRow("kisses", {});
     if (error) setError(error);
   }
 
@@ -311,7 +310,7 @@ function NotesCard({ me, partnerName }: { me?: string; partnerName: string }) {
     if (!body) return;
     setError(null);
     setText("");
-    const { error } = await offlineInsert("notes", { body }, { author_id: me });
+    const { error } = await insertRow("notes", { body });
     if (error) {
       setText(body);
       setError(error);
@@ -322,7 +321,7 @@ function NotesCard({ me, partnerName }: { me?: string; partnerName: string }) {
     if (note.author_id !== me) return;
     if (!(await confirm("Notu sil", "Bu not ikiniz için de silinecek.", "Sil")))
       return;
-    const { error } = await offlineDelete("notes", [note.id]);
+    const { error } = await deleteRows("notes", [note.id]);
     if (error) setError(error);
   }
 

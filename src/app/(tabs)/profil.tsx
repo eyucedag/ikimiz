@@ -14,7 +14,7 @@ import { Avatar, Photo } from "@/components/Photo";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { pickPhoto, removePhoto, uploadPhoto } from "@/lib/photos";
 import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
-import { offlineUpdate, useOfflineState } from "@/lib/offline";
+import { updateRow } from "@/lib/db";
 import { errorMessage, supabase, type Couple } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -95,21 +95,6 @@ export default function ProfilEkrani() {
     await refreshProfile();
   }
 
-  const { pending } = useOfflineState();
-
-  async function cikisYap() {
-    if (
-      pending > 0 &&
-      !(await confirm(
-        "Gönderilmemiş değişiklikler var",
-        `${pending} değişiklik henüz eşine ulaşmadı. Şimdi çıkarsan bunlar kaybolur.`,
-        "Yine de çık",
-      ))
-    )
-      return;
-    await signOut();
-  }
-
   return (
     <Screen>
       <Title>Profil</Title>
@@ -163,7 +148,7 @@ export default function ProfilEkrani() {
         />
       </Card>
 
-      <Button title="Çıkış yap" variant="secondary" onPress={cikisYap} />
+      <Button title="Çıkış yap" variant="secondary" onPress={signOut} />
     </Screen>
   );
 }
@@ -200,16 +185,11 @@ function AnniversaryForm({ couple }: { couple?: Couple }) {
         text: "Birliktelik tarihi gelecekte olamaz.",
         tone: "error",
       });
-    const { error, queued } = await offlineUpdate("couples", couple.id, {
+    const { error } = await updateRow("couples", couple.id, {
       anniversary: iso,
     });
     if (error) return setMsg({ text: error, tone: "error" });
-    setMsg({
-      text: queued
-        ? "Kaydedildi; bağlantı gelince eşine ulaşacak."
-        : "Kaydedildi.",
-      tone: "success",
-    });
+    setMsg({ text: "Kaydedildi.", tone: "success" });
   }
 
   return (
@@ -294,7 +274,7 @@ function PhotosCard() {
           1024,
         );
       } else setBusy("cift");
-      const { error } = await offlineUpdate("couples", couple.id, {
+      const { error } = await updateRow("couples", couple.id, {
         photo_path: path,
       });
       if (error) {

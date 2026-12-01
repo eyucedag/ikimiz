@@ -26,8 +26,8 @@ src/app/            Expo Router ekranları
   (tabs)/           Bugün · Takvim · Listeler · Biz · Profil
   etkinlik.tsx      etkinlik ekle/düzenle (modal)
   liste/[id].tsx    liste detayı: madde ekle, işaretle, tamamlananları temizle
-src/hooks/          useCoupleTable: çiftin verisini yükler, canlı ve çevrimdışı tutar
-src/lib/offline.ts  giden kutusu (çevrimdışı yazma), önbellek, bağlantı durumu
+src/hooks/          useCoupleTable: çiftin verisini yükler ve canlı tutar
+src/lib/db.ts       ekle/güncelle/sil yardımcıları
 src/lib/recurrence.ts tekrarlayan etkinlik ve geri sayım hesapları
 src/lib/supabase.ts istemci + Türkçe hata mesajları
 src/providers/      oturum, profil ve eş bilgisi (canlı güncellenir)

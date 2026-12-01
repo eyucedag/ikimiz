@@ -3,7 +3,6 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 
-import { readCache, writeCache } from "@/lib/offline";
 import { supabase } from "@/lib/supabase";
 
 const BUCKET = "ikimiz";
@@ -93,7 +92,7 @@ export async function removePhoto(path: string | null | undefined) {
 }
 
 // ---------------------------------------------------------------------------
-// Gösterim: özel depodaki dosyalar için imzalı adres (7 gün), cihazda saklanır
+// Gösterim: özel depodaki dosyalar için imzalı adres (7 gün, bellekte tutulur)
 // ---------------------------------------------------------------------------
 
 type Signed = { url: string; expiresAt: number };
@@ -102,10 +101,9 @@ const inflight = new Map<string, Promise<string | null>>();
 
 async function signedUrl(path: string): Promise<string | null> {
   const now = Date.now();
-  const hit = memory.get(path) ?? (await readCache<Signed>(`foto:${path}`));
-  // Süresi dolmamışsa (ya da çevrimdışıysak) kayıtlı adresi kullan; görüntünün kendisi diskte önbellekte.
+  const hit = memory.get(path);
+  // Süresi dolmamışsa kayıtlı adresi kullan; görüntünün kendisi diskte önbellekte (cacheKey = yol).
   if (hit && hit.expiresAt - now > 3600_000) {
-    memory.set(path, hit);
     return hit.url;
   }
   if (!inflight.has(path)) {
@@ -121,7 +119,6 @@ async function signedUrl(path: string): Promise<string | null> {
             expiresAt: Date.now() + SIGNED_URL_TTL * 1000,
           };
           memory.set(path, signed);
-          writeCache(`foto:${path}`, signed);
           return signed.url;
         })
         .catch(() => hit?.url ?? null)
