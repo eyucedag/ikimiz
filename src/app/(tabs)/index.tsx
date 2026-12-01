@@ -1,17 +1,124 @@
-import { Body, Card, Screen, Title } from '@/components/ui';
+import { router } from 'expo-router';
+import { useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { EventRow, sortEvents } from '@/components/EventRow';
+import { Body, Button, colors, Screen, Title } from '@/components/ui';
+import { useCoupleTable } from '@/hooks/useCoupleTable';
+import { addDays, formatLongDate, todayISO } from '@/lib/dates';
+import type { CalendarEvent, List, ListItem } from '@/lib/supabase';
 import { useAuth } from '@/providers/AuthProvider';
+
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 6) return 'İyi geceler';
+  if (h < 12) return 'Günaydın';
+  if (h < 18) return 'İyi günler';
+  return 'İyi akşamlar';
+}
 
 export default function BugunEkrani() {
   const { profile, partner } = useAuth();
+  const today = todayISO();
+  const tomorrow = addDays(today, 1);
+
+  const { rows: events } = useCoupleTable<CalendarEvent>('events', { orderBy: 'event_date' });
+  const { rows: lists } = useCoupleTable<List>('lists', { orderBy: 'created_at' });
+  const { rows: items } = useCoupleTable<ListItem>('list_items', { orderBy: 'created_at' });
+
+  const todays = useMemo(() => sortEvents(events.filter((e) => e.event_date === today)), [events, today]);
+  const tomorrowCount = useMemo(() => events.filter((e) => e.event_date === tomorrow).length, [events, tomorrow]);
+
+  const openLists = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const i of items) if (!i.done) counts.set(i.list_id, (counts.get(i.list_id) ?? 0) + 1);
+    return lists.filter((l) => counts.has(l.id)).map((l) => ({ ...l, open: counts.get(l.id)! }));
+  }, [lists, items]);
+
   return (
     <Screen>
-      <Title>Bugün</Title>
-      <Card>
-        <Body>
-          {profile?.display_name} & {partner?.display_name ?? 'eşin'} 💞
-        </Body>
-        <Body muted>Bugünün özeti (etkinlikler, listeler, ruh hâli) Sprint 2'de burada olacak.</Body>
-      </Card>
+      <View style={{ gap: 4 }}>
+        <Body muted>{formatLongDate(today)}</Body>
+        <Title>
+          {greeting()}, {profile?.display_name}
+        </Title>
+        <Body muted>{partner ? `${partner.display_name} ile birlikte 💞` : ''}</Body>
+      </View>
+
+      <Section title="Bugünün planı" action="Takvim" onAction={() => router.push('/takvim')}>
+        {todays.length ? (
+          todays.map((e) => <EventRow key={e.id} event={e} />)
+        ) : (
+          <Body muted>Bugün için plan yok.</Body>
+        )}
+        {tomorrowCount > 0 && <Body muted>Yarın {tomorrowCount} etkinlik var.</Body>}
+        <Button title="+ Plan ekle" variant="secondary" onPress={() => router.push({ pathname: '/etkinlik', params: { date: today } })} />
+      </Section>
+
+      <Section title="Açık listeler" action="Tümü" onAction={() => router.push('/listeler')}>
+        {openLists.length ? (
+          openLists.map((l) => (
+            <Pressable
+              key={l.id}
+              accessibilityRole="button"
+              onPress={() => router.push({ pathname: '/liste/[id]', params: { id: l.id } })}
+              style={({ pressed }) => [styles.listRow, pressed && { opacity: 0.7 }]}
+            >
+              <Text style={{ fontSize: 20 }}>{l.emoji}</Text>
+              <Text style={styles.listTitle} numberOfLines={1}>
+                {l.title}
+              </Text>
+              <Text style={styles.listCount}>{l.open}</Text>
+            </Pressable>
+          ))
+        ) : (
+          <Body muted>Bekleyen madde yok 🎉</Body>
+        )}
+      </Section>
     </Screen>
   );
 }
+
+function Section({ title, action, onAction, children }: { title: string; action: string; onAction: () => void; children: React.ReactNode }) {
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={styles.sectionHeader}>
+        <Text style={styles.sectionTitle}>{title}</Text>
+        <Pressable onPress={onAction} accessibilityRole="button" hitSlop={8}>
+          <Text style={styles.sectionAction}>{action} ›</Text>
+        </Pressable>
+      </View>
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+  sectionTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
+  sectionAction: { fontSize: 15, color: colors.primary, fontWeight: '600' },
+  listRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  listTitle: { flex: 1, fontSize: 16, color: colors.text },
+  listCount: {
+    minWidth: 26,
+    textAlign: 'center',
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primaryText,
+    backgroundColor: colors.primary,
+    borderRadius: 13,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    overflow: 'hidden',
+  },
+});

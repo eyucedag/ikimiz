@@ -1,10 +1,128 @@
-import { Body, Screen, Title } from '@/components/ui';
+import { router } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { EventRow, sortEvents } from '@/components/EventRow';
+import { Body, Button, colors, Message, Screen, Title } from '@/components/ui';
+import { useCoupleTable } from '@/hooks/useCoupleTable';
+import { formatLongDate, fromISODate, MONTHS, monthGrid, todayISO, WEEKDAYS_SHORT } from '@/lib/dates';
+import type { CalendarEvent } from '@/lib/supabase';
 
 export default function TakvimEkrani() {
+  const today = todayISO();
+  const [selected, setSelected] = useState(today);
+  const [cursor, setCursor] = useState(() => {
+    const d = fromISODate(today);
+    return { year: d.getFullYear(), month: d.getMonth() };
+  });
+
+  const { rows: events, error } = useCoupleTable<CalendarEvent>('events', { orderBy: 'event_date' });
+
+  const byDate = useMemo(() => {
+    const map = new Map<string, CalendarEvent[]>();
+    for (const e of events) map.set(e.event_date, [...(map.get(e.event_date) ?? []), e]);
+    return map;
+  }, [events]);
+
+  const cells = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor]);
+  const dayEvents = sortEvents(byDate.get(selected) ?? []);
+
+  function shiftMonth(delta: number) {
+    setCursor(({ year, month }) => {
+      const d = new Date(year, month + delta, 1);
+      return { year: d.getFullYear(), month: d.getMonth() };
+    });
+  }
+
+  function goToday() {
+    const d = fromISODate(today);
+    setCursor({ year: d.getFullYear(), month: d.getMonth() });
+    setSelected(today);
+  }
+
   return (
     <Screen>
-      <Title>Takvim</Title>
-      <Body muted>Ortak takvim Sprint 2'de geliyor.</Body>
+      <View style={styles.header}>
+        <Title>Takvim</Title>
+        <Pressable onPress={goToday} accessibilityRole="button" hitSlop={8}>
+          <Text style={styles.todayLink}>Bugün</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.calendar}>
+        <View style={styles.monthRow}>
+          <Pressable onPress={() => shiftMonth(-1)} accessibilityLabel="Önceki ay" hitSlop={12}>
+            <Text style={styles.arrow}>‹</Text>
+          </Pressable>
+          <Text style={styles.monthTitle}>
+            {MONTHS[cursor.month]} {cursor.year}
+          </Text>
+          <Pressable onPress={() => shiftMonth(1)} accessibilityLabel="Sonraki ay" hitSlop={12}>
+            <Text style={styles.arrow}>›</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.grid}>
+          {WEEKDAYS_SHORT.map((w) => (
+            <Text key={w} style={[styles.cell, styles.weekday]}>
+              {w}
+            </Text>
+          ))}
+          {cells.map((iso, i) => {
+            if (!iso) return <View key={`e${i}`} style={styles.cell} />;
+            const isSelected = iso === selected;
+            const isToday = iso === today;
+            const hasEvents = byDate.has(iso);
+            return (
+              <Pressable
+                key={iso}
+                onPress={() => setSelected(iso)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`${formatLongDate(iso)}${hasEvents ? `, ${byDate.get(iso)!.length} etkinlik` : ''}`}
+                style={styles.cell}
+              >
+                <View style={[styles.day, isToday && styles.dayToday, isSelected && styles.daySelected]}>
+                  <Text style={[styles.dayText, isSelected && { color: colors.primaryText }]}>{fromISODate(iso).getDate()}</Text>
+                </View>
+                <View style={[styles.dot, hasEvents && { backgroundColor: isSelected ? colors.primary : colors.muted }]} />
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <Message text={error} />
+
+      <Text style={styles.dayTitle}>{formatLongDate(selected)}</Text>
+      {dayEvents.length ? (
+        <View style={{ gap: 8 }}>
+          {dayEvents.map((e) => (
+            <EventRow key={e.id} event={e} />
+          ))}
+        </View>
+      ) : (
+        <Body muted>Bu gün için plan yok.</Body>
+      )}
+      <Button title="+ Etkinlik ekle" onPress={() => router.push({ pathname: '/etkinlik', params: { date: selected } })} />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  todayLink: { color: colors.primary, fontSize: 16, fontWeight: '600' },
+  calendar: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 8 },
+  monthRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
+  monthTitle: { fontSize: 17, fontWeight: '700', color: colors.text },
+  arrow: { fontSize: 28, color: colors.primary, paddingHorizontal: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap' },
+  cell: { width: `${100 / 7}%`, alignItems: 'center', paddingVertical: 3 },
+  weekday: { fontSize: 12, color: colors.muted, fontWeight: '600', textAlign: 'center' },
+  day: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  dayToday: { borderWidth: 1.5, borderColor: colors.primary },
+  daySelected: { backgroundColor: colors.primary },
+  dayText: { fontSize: 15, color: colors.text },
+  dot: { width: 5, height: 5, borderRadius: 3, marginTop: 2 },
+  dayTitle: { fontSize: 18, fontWeight: '700', color: colors.text },
+});

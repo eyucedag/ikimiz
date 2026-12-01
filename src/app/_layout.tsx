@@ -36,6 +36,14 @@ function RootNavigator() {
       {/* Eşleşmiş → uygulama */}
       <Stack.Protected guard={signedIn && paired}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen
+          name="etkinlik"
+          options={{ presentation: 'modal', headerShown: true, title: 'Etkinlik', headerTintColor: colors.primary }}
+        />
+        <Stack.Screen
+          name="liste/[id]"
+          options={{ headerShown: true, title: '', headerTintColor: colors.primary, headerBackButtonDisplayMode: 'minimal', headerShadowVisible: false, headerStyle: { backgroundColor: colors.bg } }}
+        />
       </Stack.Protected>
     </Stack>
   );

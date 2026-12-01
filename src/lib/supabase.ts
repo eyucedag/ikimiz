@@ -61,3 +61,36 @@ export function errorMessage(error: unknown): string {
   for (const [pattern, text] of known) if (pattern.test(raw)) return text;
   return raw || 'Beklenmeyen bir hata oluştu.';
 }
+
+export type CalendarEvent = {
+  id: string;
+  couple_id: string;
+  created_by: string;
+  title: string;
+  note: string | null;
+  event_date: string;
+  start_time: string | null;
+  end_time: string | null;
+  created_at: string;
+};
+
+export type List = {
+  id: string;
+  couple_id: string;
+  created_by: string;
+  title: string;
+  emoji: string;
+  created_at: string;
+};
+
+export type ListItem = {
+  id: string;
+  list_id: string;
+  couple_id: string;
+  created_by: string;
+  text: string;
+  done: boolean;
+  done_by: string | null;
+  done_at: string | null;
+  created_at: string;
+};
