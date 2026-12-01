@@ -37,7 +37,8 @@
           "cameraPermission": "Anılarınız için fotoğraf çekebilmek amacıyla kameraya erişim gerekiyor.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-sharing"
     ],
     "scheme": "ikimiz",
     "owner": "eyucedag",

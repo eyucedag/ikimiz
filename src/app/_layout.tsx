@@ -17,7 +17,8 @@ const pushedHeader = {
 };
 
 function RootNavigator() {
-  const { loading, session, profile, profileError, refreshProfile } = useAuth();
+  const { loading, session, profile, profileError, refreshProfile, paired } =
+    useAuth();
 
   if (loading) {
     return (
@@ -46,7 +47,6 @@ function RootNavigator() {
   }
 
   const signedIn = Boolean(session);
-  const paired = Boolean(profile?.couple_id);
 
   return (
     <>
@@ -57,6 +57,12 @@ function RootNavigator() {
           contentStyle: { backgroundColor: colors.bg },
         }}
       >
+        {/* Yasal metinler: herkese açık */}
+        <Stack.Screen
+          name="yasal/[belge]"
+          options={{ ...pushedHeader, title: "" }}
+        />
+
         {/* Oturum yok → giriş/kayıt */}
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="(auth)" />

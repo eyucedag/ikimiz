@@ -21,8 +21,22 @@ type AuthState = {
   partner: Profile | null;
   /** Profil sunucudan alınamadıysa hata mesajı. */
   profileError: string | null;
+  /** Etkin bir eşleşme var mı (bitirilmiş eşleşme sayılmaz). */
+  paired: boolean;
+  /** Eşleşme durumu: bitirildiyse ne zaman, kim tarafından, geri alınabilir mi. */
+  coupleStatus: CoupleStatus | null;
   refreshProfile: () => Promise<void>;
   signOut: () => Promise<void>;
+};
+
+export type CoupleStatus = {
+  couple_id: string;
+  ended_at: string | null;
+  ended_reason: "left" | "account_deleted" | null;
+  ended_by_me: boolean | null;
+  partner_name: string | null;
+  purge_at: string | null;
+  can_restore: boolean;
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -35,6 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Profilin hangi kullanıcı için yüklendiği; oturum değişince eski profil gösterilmez.
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileLoadedFor, setProfileLoadedFor] = useState<string | null>(null);
+  const [coupleStatus, setCoupleStatus] = useState<CoupleStatus | null>(null);
 
   const userId = session?.user.id ?? null;
 
@@ -52,26 +67,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = useCallback(async (): Promise<void> => {
     if (!userId) return;
     // RLS gereği bu sorgu yalnızca kendi profilimi ve (varsa) eşiminkini döndürür.
-    return supabase
-      .from("profiles")
-      .select("*")
-      .then(({ data, error }) => {
-        const rows = data as Profile[] | null;
-        // Yüklenemezse (ör. internet yok) eldeki profil korunur; hiç yoksa ekranda hata gösterilir.
-        setProfileError(error ? errorMessage(error) : null);
-        if (!error && rows) {
-          const me = rows.find((p) => p.id === userId) ?? null;
-          setProfile(me);
-          setPartner(
-            me?.couple_id
-              ? (rows.find(
-                  (p) => p.id !== userId && p.couple_id === me.couple_id,
-                ) ?? null)
-              : null,
-          );
-        }
-        setProfileLoadedFor(userId);
-      });
+    return Promise.all([
+      supabase.from("profiles").select("*"),
+      supabase.rpc("my_couple_status"),
+    ]).then(([{ data, error }, status]) => {
+      const rows = data as Profile[] | null;
+      if (!status.error)
+        setCoupleStatus((status.data as CoupleStatus | null) ?? null);
+      // Yüklenemezse (ör. internet yok) eldeki profil korunur; hiç yoksa ekranda hata gösterilir.
+      setProfileError(error ? errorMessage(error) : null);
+      if (!error && rows) {
+        const me = rows.find((p) => p.id === userId) ?? null;
+        setProfile(me);
+        setPartner(
+          me?.couple_id
+            ? (rows.find(
+                (p) => p.id !== userId && p.couple_id === me.couple_id,
+              ) ?? null)
+            : null,
+        );
+      }
+      setProfileLoadedFor(userId);
+    });
   }, [userId]);
 
   useEffect(() => {
@@ -112,6 +129,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       profile: currentProfile,
       partner: currentPartner,
       profileError,
+      paired: Boolean(
+        currentProfile?.couple_id && coupleStatus && !coupleStatus.ended_at,
+      ),
+      coupleStatus: currentProfile ? coupleStatus : null,
       refreshProfile,
       signOut,
     }),
@@ -123,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       currentProfile,
       currentPartner,
       profileError,
+      coupleStatus,
       refreshProfile,
       signOut,
     ],

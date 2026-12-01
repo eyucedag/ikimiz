@@ -1,3 +1,4 @@
+import { router } from "expo-router";
 import { useState } from "react";
 import { Alert, Platform, StyleSheet, Text, View } from "react-native";
 
@@ -12,6 +13,8 @@ import {
 } from "@/components/ui";
 import { Avatar, Photo } from "@/components/Photo";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
+import { exportMyData } from "@/lib/export";
+import { unregisterPushToken } from "@/lib/notifications";
 import { pickPhoto, removePhoto, uploadPhoto } from "@/lib/photos";
 import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
 import { updateRow } from "@/lib/db";
@@ -85,7 +88,7 @@ export default function ProfilEkrani() {
   async function eslesmeyiBitir() {
     const ok = await confirm(
       "Eşleşmeyi bitir",
-      `${partner?.display_name ?? "Eşin"} ile eşleşmeniz sona erecek ve ortak verileriniz silinecek. Bu işlem geri alınamaz.`,
+      `${partner?.display_name ?? "Eşin"} ile eşleşmeniz sona erecek. Ortak verilerinizi ikiniz de göremeyeceksiniz ve 30 gün sonra kalıcı olarak silinecekler. Bu 30 gün içinde eşleşmeyi geri alabilir ya da verilerinizi indirebilirsin.`,
       "Eşleşmeyi bitir",
     );
     if (!ok) return;
@@ -147,6 +150,8 @@ export default function ProfilEkrani() {
           onPress={eslesmeyiBitir}
         />
       </Card>
+
+      <AccountCard />
 
       <Button title="Çıkış yap" variant="secondary" onPress={signOut} />
     </Screen>
@@ -354,3 +359,79 @@ const photoStyles = StyleSheet.create({
     justifyContent: "center",
   },
 });
+
+function AccountCard() {
+  const { profile } = useAuth();
+  const [busy, setBusy] = useState<"indir" | "sil" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function indir() {
+    setError(null);
+    setBusy("indir");
+    const err = await exportMyData();
+    setBusy(null);
+    if (err) setError(err);
+  }
+
+  async function hesabiSil() {
+    setError(null);
+    const first = await confirm(
+      "Hesabını sil",
+      "Hesabın, notların, ruh hâli kayıtların, öpücüklerin ve profil fotoğrafın kalıcı olarak silinecek. Eşleşmen biter; ortak planlar, listeler ve anılar eşinin indirebilmesi için 30 gün daha saklanıp sonra silinir.\n\nSilmeden önce verilerini indirmek isteyebilirsin.",
+      "Devam et",
+    );
+    if (!first) return;
+    const second = await confirm(
+      "Emin misin?",
+      "Bu işlem geri alınamaz.",
+      "Hesabımı sil",
+    );
+    if (!second) return;
+
+    setBusy("sil");
+    await removePhoto(profile?.avatar_path);
+    await unregisterPushToken().catch(() => {});
+    const { error } = await supabase.rpc("delete_my_account");
+    if (error) {
+      setBusy(null);
+      return setError(errorMessage(error));
+    }
+    // Hesap sunucuda silindi; cihazdaki oturumu da kapat.
+    await supabase.auth.signOut({ scope: "local" });
+  }
+
+  return (
+    <Card>
+      <Text style={photoStyles.label}>Verilerim ve hesabım</Text>
+      <Button
+        title="Verilerimi indir"
+        variant="secondary"
+        onPress={indir}
+        loading={busy === "indir"}
+      />
+      <View style={{ flexDirection: "row", gap: 12 }}>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="Aydınlatma Metni"
+            variant="link"
+            onPress={() => router.push("/yasal/aydinlatma")}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button
+            title="Gizlilik"
+            variant="link"
+            onPress={() => router.push("/yasal/gizlilik")}
+          />
+        </View>
+      </View>
+      <Message text={error} />
+      <Button
+        title="Hesabımı sil"
+        variant="link"
+        onPress={hesabiSil}
+        loading={busy === "sil"}
+      />
+    </Card>
+  );
+}
