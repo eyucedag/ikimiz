@@ -184,6 +184,18 @@ export default function AyarlarEkrani() {
 
       <Text style={sectionStyle}>Görünüm ve bildirimler</Text>
       <Button
+        title="🧩 Bugün kartları"
+        variant="secondary"
+        onPress={() => router.push("/kartlar")}
+      />
+      {paired ? (
+        <Button
+          title="🪴 Ortak bitki"
+          variant="secondary"
+          onPress={() => router.push("/bitki")}
+        />
+      ) : null}
+      <Button
         title="🔔 Bildirim ayarları"
         variant="secondary"
         onPress={() => router.push("/bildirim-ayarlari")}

@@ -38,6 +38,10 @@ function routeFor(type: unknown) {
       return "/jestler" as const;
     case "invite":
       return "/ayarlar" as const;
+    case "letter":
+      return "/mektup" as const;
+    case "locate":
+      return "/nerdesin" as const;
     default:
       return "/" as const; // özel gün, haftalık özet, diğerleri
   }

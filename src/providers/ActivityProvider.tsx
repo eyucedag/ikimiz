@@ -187,6 +187,16 @@ export function activityHref(a: Activity) {
       return "/ozel-gunler" as const;
     case "invite":
       return "/ayarlar" as const;
+    case "plant":
+      return "/bitki" as const;
+    case "book":
+      return "/kitaplar" as const;
+    case "locate":
+      return "/nerdesin" as const;
+    case "letter":
+      return d.id && !d.sent
+        ? ({ pathname: "/mektup/[id]", params: { id: String(d.id) } } as const)
+        : ("/mektup" as const);
     default:
       return null;
   }

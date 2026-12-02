@@ -1,8 +1,9 @@
 import { router } from "expo-router";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import { CouplePhoto } from "@/components/CouplePhoto";
+import { HomeScene } from "@/components/HomeScene";
 import { Countdowns } from "@/components/Countdowns";
 import { LiveCounter } from "@/components/LiveCounter";
 import { PartnerClockLine } from "@/components/PartnerClock";
@@ -19,6 +20,11 @@ import {
 } from "@/components/ui";
 import { WeeklySummary } from "@/components/WeeklySummary";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
+import { pigeonFor, useLetters } from "@/hooks/useLetters";
+import { featuredBook, type Book } from "@/lib/books";
+import { resolveCards } from "@/lib/homeCards";
+import { plantState, type Plant, type Watering } from "@/lib/plant";
+import { timeOfDay } from "@/lib/scene";
 import { category } from "@/lib/categories";
 import {
   addDays,
@@ -194,7 +200,304 @@ function PairedHome({ today }: { today: string }) {
   }
 
   const nextUp = upcoming[0];
+
+  // Manzara: zaman, bitki, kitaplar, güvercin
+  const { width } = useWindowDimensions();
+  const sceneWidth = Math.min(width, 720) - 48;
+  const [time, setTime] = useState(timeOfDay());
+  useEffect(() => {
+    const t = setInterval(() => setTime(timeOfDay()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  const { rows: plants } = useCoupleTable<Plant>("plants", {
+    orderBy: "created_at",
+    match: { active: "true" },
+  });
+  const plant = plants[0];
+  const { rows: waterings } = useCoupleTable<Watering & { id: string }>(
+    "plant_waterings",
+    {
+      orderBy: "water_date",
+      match: { plant_id: plant?.id ?? "00000000-0000-0000-0000-000000000000" },
+    },
+  );
+  const plantSt = plant
+    ? plantState(waterings, plant.created_at, profile?.id ?? "", today)
+    : null;
+  const plantForScene =
+    plant && plantSt
+      ? { kind: plant.kind, stage: plantSt.stage, wither: plantSt.wither }
+      : null;
+  const plantLabel =
+    plant && plantSt
+      ? `Bitki: ${plantSt.stageName}, ${plantSt.witherName}. Bugün ${plantSt.todayCount}/2 sulandı. Sulamak için dokun.`
+      : "Ortak bitki seç";
+  const { rows: books } = useCoupleTable<Book>("books", {
+    orderBy: "created_at",
+    descending: true,
+  });
+  const book = featuredBook(books);
+  const letters = useLetters();
+  const pigeon = pigeonFor(letters);
   const weekRest = upcoming.length - 1;
+
+  // Bugün kartları (kullanıcının sırası ve göster/gizle tercihi)
+  const cardNodes: Record<string, ReactNode> = {
+    yaklasanlar: (
+      <>
+        {nextUp ? (
+          <SummaryCard
+            catKey="takvim"
+            title="Yaklaşanlar"
+            onPress={() => openUpcoming(nextUp)}
+          >
+            <Text style={styles.big}>
+              {nextUp.emoji} {nextUp.title}
+            </Text>
+            <Text style={styles.meta}>
+              {nextUp.daysLeft === 0
+                ? "Bugün"
+                : nextUp.daysLeft === 1
+                  ? "Yarın"
+                  : formatLongDate(nextUp.date)}
+              {nextUp.time
+                ? ` · ${nextUp.time}`
+                : nextUp.kind === "event"
+                  ? " · Tüm gün"
+                  : ""}
+              {nextUp.location ? ` · 📍 ${nextUp.location}` : ""}
+            </Text>
+            {weekRest > 0 ? (
+              <Text style={styles.meta}>
+                Bu hafta {weekRest} kayıt daha:{" "}
+                {upcoming
+                  .slice(1, 4)
+                  .map((u) => u.title)
+                  .join(", ")}
+                {weekRest > 3 ? "…" : ""}
+              </Text>
+            ) : null}
+          </SummaryCard>
+        ) : null}
+      </>
+    ),
+    not: (
+      <>
+        <SummaryCard
+          catKey="not"
+          title="Partnerinden Not"
+          onPress={() =>
+            note
+              ? router.push({
+                  pathname: "/notlar/[id]",
+                  params: { id: note.id },
+                })
+              : router.push("/notlar/yeni")
+          }
+        >
+          {note ? (
+            <View
+              style={[
+                styles.notePreview,
+                {
+                  backgroundColor: noteBackground(note.background) ?? colors.bg,
+                },
+              ]}
+            >
+              <Text style={styles.noteText} numberOfLines={2}>
+                {note.emoji ? `${note.emoji} ` : ""}“{note.body}”
+              </Text>
+              <Text style={styles.meta}>
+                {partner?.display_name} · {timeAgo(note.created_at)}
+                {!note.read_at ? " · yeni" : ""}
+              </Text>
+            </View>
+          ) : (
+            <Body muted>Henüz not yok. Dokun, sen bir not bırak.</Body>
+          )}
+        </SummaryCard>
+      </>
+    ),
+    ruh: (
+      <>
+        <SummaryCard
+          catKey="ruh-halim"
+          title="Ruh Halim"
+          onPress={() => router.push("/ruh-halim")}
+        >
+          <View style={styles.moodRow}>
+            <MoodPill who="Sen" mood={myMood} />
+            <MoodPill
+              who={partner?.display_name ?? "Partnerin"}
+              mood={theirMood}
+            />
+          </View>
+        </SummaryCard>
+      </>
+    ),
+    listeler: (
+      <>
+        <SummaryCard
+          catKey="listeler"
+          title="Listeler"
+          onPress={() =>
+            lastList
+              ? router.push({
+                  pathname: "/liste/[id]",
+                  params: { id: lastList.id },
+                })
+              : router.push("/listeler")
+          }
+        >
+          {lastList ? (
+            <Text style={styles.big}>
+              {lastList.emoji} {lastList.title}
+              <Text style={styles.meta}>
+                {"  "}
+                {lastListItems.length
+                  ? `${doneCount}/${lastListItems.length} tamamlandı`
+                  : "boş"}
+              </Text>
+            </Text>
+          ) : (
+            <Body muted>
+              Henüz liste yok. Alışveriş, izlenecekler, yapılacaklar…
+            </Body>
+          )}
+        </SummaryCard>
+      </>
+    ),
+    kitaplar: (
+      <SummaryCard
+        catKey="kitaplar"
+        title="Kitaplar"
+        onPress={() => router.push("/kitaplar")}
+      >
+        {book ? (
+          <Text style={styles.big}>
+            {book.status === "okunuyor"
+              ? "📖 "
+              : book.status === "okunacak"
+                ? "🔖 "
+                : "✅ "}
+            {book.title}
+            <Text style={styles.meta}>
+              {book.author ? `  ${book.author}` : ""} ·{" "}
+              {book.status === "okunuyor"
+                ? "okunuyor"
+                : book.status === "okunacak"
+                  ? "sıradaki"
+                  : "son okunan"}
+            </Text>
+          </Text>
+        ) : (
+          <Body muted>Okuma listeniz boş. Rafa bir kitap ekleyin.</Body>
+        )}
+      </SummaryCard>
+    ),
+    galeri: (
+      <>
+        <SummaryCard
+          catKey="galeri"
+          title="Galeri"
+          onPress={() => router.push("/anilar")}
+        >
+          {photos.length ? (
+            <View style={styles.polaroids}>
+              {photos.map((m, i) => (
+                <View
+                  key={m.id}
+                  style={[
+                    styles.polaroid,
+                    { transform: [{ rotate: `${(i - 1) * 4}deg` }] },
+                  ]}
+                >
+                  <Photo path={m.photo_path} style={styles.polaroidPhoto} />
+                  <Text style={styles.polaroidText} numberOfLines={1}>
+                    {m.title}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <Body muted>
+              Henüz fotoğraf yok. Dokun, ilk fotoğrafınızı ekleyin.
+            </Body>
+          )}
+        </SummaryCard>
+      </>
+    ),
+    "geri-sayim": (
+      <>
+        <Countdowns events={events} couple={couple} today={today} />
+      </>
+    ),
+    haftalik: (
+      <>
+        {profile && partner ? (
+          <WeeklySummary me={profile.id} partnerName={partner.display_name} />
+        ) : null}
+      </>
+    ),
+    gorevler: (
+      <>
+        {myTasks.length > 0 ? (
+          <SummaryCard
+            catKey="listeler"
+            title="Görevlerin"
+            onPress={() => router.push("/listeler")}
+          >
+            {myTasks.map((t) => {
+              const due = t.due_date ? dueLabel(t.due_date, today) : null;
+              return (
+                <Text key={t.id} style={styles.task}>
+                  ☐ {t.text}
+                  {due ? (
+                    <Text
+                      style={[
+                        styles.meta,
+                        due.overdue && { color: colors.danger },
+                      ]}
+                    >
+                      {" "}
+                      · {due.text}
+                    </Text>
+                  ) : null}
+                </Text>
+              );
+            })}
+          </SummaryCard>
+        ) : null}
+      </>
+    ),
+    "gecen-yil": (
+      <>
+        {onThisDay[0] ? (
+          <SummaryCard
+            catKey="galeri"
+            title={`📸 ${agoText(onThisDay[0].memory_date).replace("önce", "önce bugün")}`}
+            onPress={() =>
+              router.push({
+                pathname: "/anilar/[id]",
+                params: { id: onThisDay[0].id },
+              })
+            }
+          >
+            {onThisDay[0].photo_path ? (
+              <Photo
+                path={onThisDay[0].photo_path}
+                style={styles.memoryPhoto}
+              />
+            ) : null}
+            <Text style={styles.big}>{onThisDay[0].title}</Text>
+          </SummaryCard>
+        ) : null}
+      </>
+    ),
+  };
+  const visibleCards = resolveCards(profile?.home_cards).filter(
+    (c) => c.visible,
+  );
 
   return (
     <>
@@ -208,208 +511,47 @@ function PairedHome({ today }: { today: string }) {
         <LiveCounter anniversary={couple.anniversary} />
       ) : null}
 
-      {/* Manzara ve raf (aşama 2) yerine şimdilik eylemler */}
+      <HomeScene
+        width={sceneWidth}
+        time={time}
+        plant={plantForScene}
+        bookCount={books.length}
+        pigeon={pigeon}
+        plantLabel={plantLabel}
+        onPlant={() => router.push("/bitki")}
+        onBooks={() => router.push("/kitaplar")}
+        onPigeon={() =>
+          letters.unreadDelivered[0]
+            ? router.push({
+                pathname: "/mektup/[id]",
+                params: { id: letters.unreadDelivered[0].id },
+              })
+            : router.push("/mektup")
+        }
+      />
       <View style={styles.actions}>
+        <Action
+          emoji="🧩"
+          label="Kartları düzenle"
+          onPress={() => router.push("/kartlar")}
+        />
         <Action emoji="💋" label="Öpücük gönder" onPress={opucuk} />
-        <Action emoji="✉️" label="Mektup" soon />
-        <Action emoji="📍" label="Aşkım nerdesin?" soon />
-        <Action emoji="🧩" label="Kartları düzenle" soon />
+        <Action
+          emoji="✉️"
+          label="Mektup"
+          onPress={() => router.push("/mektup")}
+        />
+        <Action
+          emoji="📍"
+          label="Aşkım nerdesin?"
+          onPress={() => router.push("/nerdesin")}
+        />
       </View>
       <Message text={kissMsg?.text ?? null} tone={kissMsg?.tone} />
 
-      {/* Yaklaşanlar */}
-      {nextUp ? (
-        <SummaryCard
-          catKey="takvim"
-          title="Yaklaşanlar"
-          onPress={() => openUpcoming(nextUp)}
-        >
-          <Text style={styles.big}>
-            {nextUp.emoji} {nextUp.title}
-          </Text>
-          <Text style={styles.meta}>
-            {nextUp.daysLeft === 0
-              ? "Bugün"
-              : nextUp.daysLeft === 1
-                ? "Yarın"
-                : formatLongDate(nextUp.date)}
-            {nextUp.time
-              ? ` · ${nextUp.time}`
-              : nextUp.kind === "event"
-                ? " · Tüm gün"
-                : ""}
-            {nextUp.location ? ` · 📍 ${nextUp.location}` : ""}
-          </Text>
-          {weekRest > 0 ? (
-            <Text style={styles.meta}>
-              Bu hafta {weekRest} kayıt daha:{" "}
-              {upcoming
-                .slice(1, 4)
-                .map((u) => u.title)
-                .join(", ")}
-              {weekRest > 3 ? "…" : ""}
-            </Text>
-          ) : null}
-        </SummaryCard>
-      ) : null}
-
-      {/* Partnerinden Not */}
-      <SummaryCard
-        catKey="not"
-        title="Partnerinden Not"
-        onPress={() =>
-          note
-            ? router.push({ pathname: "/notlar/[id]", params: { id: note.id } })
-            : router.push("/notlar/yeni")
-        }
-      >
-        {note ? (
-          <View
-            style={[
-              styles.notePreview,
-              { backgroundColor: noteBackground(note.background) ?? colors.bg },
-            ]}
-          >
-            <Text style={styles.noteText} numberOfLines={2}>
-              {note.emoji ? `${note.emoji} ` : ""}“{note.body}”
-            </Text>
-            <Text style={styles.meta}>
-              {partner?.display_name} · {timeAgo(note.created_at)}
-              {!note.read_at ? " · yeni" : ""}
-            </Text>
-          </View>
-        ) : (
-          <Body muted>Henüz not yok. Dokun, sen bir not bırak.</Body>
-        )}
-      </SummaryCard>
-
-      {/* Ruh Halim */}
-      <SummaryCard
-        catKey="ruh-halim"
-        title="Ruh Halim"
-        onPress={() => router.push("/ruh-halim")}
-      >
-        <View style={styles.moodRow}>
-          <MoodPill who="Sen" mood={myMood} />
-          <MoodPill
-            who={partner?.display_name ?? "Partnerin"}
-            mood={theirMood}
-          />
-        </View>
-      </SummaryCard>
-
-      {/* Listeler */}
-      <SummaryCard
-        catKey="listeler"
-        title="Listeler"
-        onPress={() =>
-          lastList
-            ? router.push({
-                pathname: "/liste/[id]",
-                params: { id: lastList.id },
-              })
-            : router.push("/listeler")
-        }
-      >
-        {lastList ? (
-          <Text style={styles.big}>
-            {lastList.emoji} {lastList.title}
-            <Text style={styles.meta}>
-              {"  "}
-              {lastListItems.length
-                ? `${doneCount}/${lastListItems.length} tamamlandı`
-                : "boş"}
-            </Text>
-          </Text>
-        ) : (
-          <Body muted>
-            Henüz liste yok. Alışveriş, izlenecekler, yapılacaklar…
-          </Body>
-        )}
-      </SummaryCard>
-
-      {/* Galeri */}
-      <SummaryCard
-        catKey="galeri"
-        title="Galeri"
-        onPress={() => router.push("/anilar")}
-      >
-        {photos.length ? (
-          <View style={styles.polaroids}>
-            {photos.map((m, i) => (
-              <View
-                key={m.id}
-                style={[
-                  styles.polaroid,
-                  { transform: [{ rotate: `${(i - 1) * 4}deg` }] },
-                ]}
-              >
-                <Photo path={m.photo_path} style={styles.polaroidPhoto} />
-                <Text style={styles.polaroidText} numberOfLines={1}>
-                  {m.title}
-                </Text>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <Body muted>
-            Henüz fotoğraf yok. Dokun, ilk fotoğrafınızı ekleyin.
-          </Body>
-        )}
-      </SummaryCard>
-
-      {/* Dokümana ek kartlar */}
-      <Countdowns events={events} couple={couple} today={today} />
-
-      {profile && partner ? (
-        <WeeklySummary me={profile.id} partnerName={partner.display_name} />
-      ) : null}
-
-      {myTasks.length > 0 ? (
-        <SummaryCard
-          catKey="listeler"
-          title="Görevlerin"
-          onPress={() => router.push("/listeler")}
-        >
-          {myTasks.map((t) => {
-            const due = t.due_date ? dueLabel(t.due_date, today) : null;
-            return (
-              <Text key={t.id} style={styles.task}>
-                ☐ {t.text}
-                {due ? (
-                  <Text
-                    style={[
-                      styles.meta,
-                      due.overdue && { color: colors.danger },
-                    ]}
-                  >
-                    {" "}
-                    · {due.text}
-                  </Text>
-                ) : null}
-              </Text>
-            );
-          })}
-        </SummaryCard>
-      ) : null}
-
-      {onThisDay[0] ? (
-        <SummaryCard
-          catKey="galeri"
-          title={`📸 ${agoText(onThisDay[0].memory_date).replace("önce", "önce bugün")}`}
-          onPress={() =>
-            router.push({
-              pathname: "/anilar/[id]",
-              params: { id: onThisDay[0].id },
-            })
-          }
-        >
-          {onThisDay[0].photo_path ? (
-            <Photo path={onThisDay[0].photo_path} style={styles.memoryPhoto} />
-          ) : null}
-          <Text style={styles.big}>{onThisDay[0].title}</Text>
-        </SummaryCard>
-      ) : null}
+      {visibleCards.map((c) => (
+        <Fragment key={c.key}>{cardNodes[c.key]}</Fragment>
+      ))}
     </>
   );
 }

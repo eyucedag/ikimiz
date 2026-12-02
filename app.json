@@ -40,7 +40,13 @@
       ],
       "expo-sharing",
       "expo-localization",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "“Aşkım nerdesin?” ile partnerinin yönünü ve mesafesini görmek, mektup uçuş süresini hesaplamak için konumuna erişim gerekiyor. Konumun yalnızca uygulama açıkken ve sen paylaştığında kullanılır."
+        }
+      ]
     ],
     "scheme": "ikimiz",
     "owner": "eyucedag",

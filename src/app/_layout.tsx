@@ -159,6 +159,38 @@ function RootNavigator() {
             name="bildirim-ayarlari"
             options={{ ...pushedHeader, title: "Bildirim ayarları" }}
           />
+          <Stack.Screen
+            name="bitki"
+            options={{ ...modal, title: "🪴 Ortak bitki" }}
+          />
+          <Stack.Screen
+            name="kitaplar/index"
+            options={{ ...pushedHeader, title: "📚 Kitaplar" }}
+          />
+          <Stack.Screen
+            name="kitaplar/duzenle"
+            options={{ ...modal, title: "Kitap" }}
+          />
+          <Stack.Screen
+            name="mektup/index"
+            options={{ ...pushedHeader, title: "🕊️ Güvercinli Mektup" }}
+          />
+          <Stack.Screen
+            name="mektup/yaz"
+            options={{ ...modal, title: "Mektup yaz" }}
+          />
+          <Stack.Screen
+            name="mektup/[id]"
+            options={{ ...modal, title: "Mektup" }}
+          />
+          <Stack.Screen
+            name="nerdesin"
+            options={{ ...pushedHeader, title: "📍 Aşkım nerdesin?" }}
+          />
+          <Stack.Screen
+            name="kartlar"
+            options={{ ...modal, title: "Bugün kartları" }}
+          />
         </Stack.Protected>
       </Stack>
       {signedIn && <KissOverlay />}

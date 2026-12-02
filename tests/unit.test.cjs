@@ -295,3 +295,93 @@ test("Kategori araması Türkçe karakterlere duyarsız", () => {
   assert.ok(find("fotoğraf").includes("galeri"), "anahtar sözcükle de bulunur");
   assert.equal(find("").length, CATEGORIES.length);
 });
+
+// ---------------------------------------------------------------------------
+// Aşama 2: ortak yuva
+const { plantState, leafColor } = require("@/lib/plant");
+const geo = require("@/lib/geo");
+const { timeOfDay } = require("@/lib/scene");
+const { resolveCards, moveCard, HOME_CARDS } = require("@/lib/homeCards");
+
+test("bitki: büyüme, birlikte sulama, solma ve toparlanma", () => {
+  const w = (user_id, water_date) => ({ user_id, water_date });
+  const fresh = plantState([], "2026-12-01T10:00:00Z", "a", "2026-12-01");
+  assert.equal(fresh.stage, 0);
+  assert.equal(fresh.stageName, "Filiz");
+  assert.equal(fresh.wither, 0);
+  assert.equal(fresh.todayCount, 0);
+
+  // 3 gün ikisi de suladı → 9 puan → "Genç bitki"
+  const both = [w("a", "2026-12-01"), w("b", "2026-12-01"), w("a", "2026-12-02"), w("b", "2026-12-02"), w("a", "2026-12-03"), w("b", "2026-12-03")];
+  const s = plantState(both, "2026-12-01T10:00:00Z", "a", "2026-12-03");
+  assert.equal(s.points, 9);
+  assert.equal(s.stageName, "Genç bitki");
+  assert.equal(s.todayCount, 2);
+  assert.equal(s.wateredByMe, true);
+  assert.equal(s.toNext, 7);
+  assert.equal(s.stageProgress, 1 / 8, "Genç bitki 8→16 aralığında 9 puan");
+
+  // Tek kişi 9 gün → 9 puan (aynı aşamaya daha geç)
+  const solo = Array.from({ length: 9 }, (_, i) => w("a", `2026-12-${String(i + 1).padStart(2, "0")}`));
+  assert.equal(plantState(solo, "2026-12-01T10:00:00Z", "b", "2026-12-09").points, 9);
+
+  // Solma: son sulamadan 2 gün → biraz susamış, 5 gün → solgun, 8 gün → çok solgun
+  assert.equal(plantState(both, "2026-12-01T10:00:00Z", "a", "2026-12-05").wither, 1);
+  assert.equal(plantState(both, "2026-12-01T10:00:00Z", "a", "2026-12-08").wither, 2);
+  assert.equal(plantState(both, "2026-12-01T10:00:00Z", "a", "2026-12-11").wither, 3);
+  // Yeniden sulanınca toparlanır, büyüme kaybolmaz
+  const back = plantState([...both, w("b", "2026-12-11")], "2026-12-01T10:00:00Z", "a", "2026-12-11");
+  assert.equal(back.wither, 0);
+  assert.equal(back.points, 10);
+  assert.notEqual(leafColor(0), leafColor(3));
+});
+
+test("konum: mesafe, yön, ok açısı ve biçim", () => {
+  const ist = { lat: 41.0082, lng: 28.9784 };
+  const ank = { lat: 39.9334, lng: 32.8597 };
+  const km = geo.distanceKm(ist, ank);
+  assert.ok(km > 340 && km < 360, `İstanbul–Ankara ~350 km (${km})`);
+  const b = geo.bearingDeg(ist, ank);
+  assert.ok(b > 100 && b < 125, `Ankara güneydoğuda (${b})`);
+  assert.equal(Math.round(geo.bearingDeg({ lat: 0, lng: 0 }, { lat: 1, lng: 0 })), 0, "kuzey");
+  assert.equal(Math.round(geo.bearingDeg({ lat: 0, lng: 0 }, { lat: 0, lng: 1 })), 90, "doğu");
+  assert.equal(geo.arrowAngle(90, 90), 0, "telefon doğuya bakıyorsa ok ileri");
+  assert.equal(geo.arrowAngle(10, 350), 20);
+  assert.equal(geo.arrowAngle(45, null), 45, "pusula yoksa kuzeye göre");
+  assert.equal(geo.formatDistance(0.02), null, "yan yanasınız");
+  assert.equal(geo.formatDistance(0.346), "350 m");
+  assert.equal(geo.formatDistance(4.23), "4,2 km");
+  assert.equal(geo.formatDistance(1250.4), "1.250 km");
+});
+
+test("güvercin uçuş süresi", () => {
+  assert.equal(geo.flightMinutes(null), 30, "konum yoksa varsayılan");
+  assert.equal(geo.flightMinutes(1), 5, "en az 5 dakika");
+  assert.equal(geo.flightMinutes(350), 263, "İstanbul–Ankara ~4,4 saat");
+  assert.equal(geo.flightMinutes(10000), 2880, "en fazla 2 gün");
+  assert.equal(geo.formatDuration(263), "4 saat 23 dakika");
+  assert.equal(geo.formatDuration(30), "30 dakika");
+  assert.equal(geo.formatDuration(1560), "1 gün 2 saat");
+});
+
+test("manzara: günün saati", () => {
+  const at = (h) => new Date(2026, 11, 2, h, 0);
+  assert.equal(timeOfDay(at(6)), "sabah");
+  assert.equal(timeOfDay(at(13)), "gunduz");
+  assert.equal(timeOfDay(at(18)), "aksam");
+  assert.equal(timeOfDay(at(23)), "gece");
+  assert.equal(timeOfDay(at(3)), "gece");
+});
+
+test("Bugün kartları: sıra, gizleme, yeni kartlar sona", () => {
+  const all = resolveCards({});
+  assert.equal(all.length, HOME_CARDS.length);
+  assert.ok(all.every((c) => c.visible));
+  const custom = resolveCards({ order: ["galeri", "not", "bilinmeyen"], hidden: ["galeri"] });
+  assert.equal(custom[0].key, "galeri");
+  assert.equal(custom[0].visible, false);
+  assert.equal(custom[1].key, "not");
+  assert.equal(custom.length, HOME_CARDS.length, "bilinmeyen anahtar atlanır, eksikler sona eklenir");
+  assert.deepEqual(moveCard(["a", "b", "c"], "b", -1), ["b", "a", "c"]);
+  assert.deepEqual(moveCard(["a", "b", "c"], "c", 1), ["a", "b", "c"], "sınırda değişmez");
+});

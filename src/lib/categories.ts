@@ -58,6 +58,8 @@ export const CATEGORIES: Category[] = [
     title: "Kitaplar",
     icon: "📚",
     color: "#8B5E3C",
+    href: "/kitaplar",
+    needsPartner: true,
     keywords: "okuma raf",
   },
   {
@@ -104,6 +106,8 @@ export const CATEGORIES: Category[] = [
     title: "Güvercinli Mektup",
     icon: "🕊️",
     color: "#3D7EA6",
+    href: "/mektup",
+    needsPartner: true,
     keywords: "mektup güvercin",
   },
   {
@@ -168,6 +172,24 @@ export const CATEGORIES: Category[] = [
     href: "/jestler",
     needsPartner: true,
     keywords: "öpücük sarılma özledim",
+  },
+  {
+    key: "bitki",
+    title: "Ortak Bitki",
+    icon: "🪴",
+    color: "#3E9B5B",
+    href: "/bitki",
+    needsPartner: true,
+    keywords: "sulama çiçek",
+  },
+  {
+    key: "nerdesin",
+    title: "Aşkım nerdesin?",
+    icon: "📍",
+    color: "#2F6FDB",
+    href: "/nerdesin",
+    needsPartner: true,
+    keywords: "konum yön mesafe",
   },
   {
     key: "ne-yapsak",

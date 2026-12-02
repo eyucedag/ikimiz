@@ -387,6 +387,104 @@ test("11c. Hatırlatıcı, görev atama, çark, jestler, bildirim tercihleri", a
   ok(await ece.db.from("events").delete().eq("id", ev), "temizlik");
 });
 
+test("11d. Ortak yuva: bitki, kitaplar, mektup, konum, kartlar", { timeout: 200_000 }, async () => {
+  const day = today();
+
+  // Bitki: seç, ikisi de sular (günde bir), başkası adına / eski bitkiye sulama yok
+  const plant = ok(await ece.db.rpc("choose_plant", { plant_kind: "kalp" }), "bitki seç");
+  assert.equal(plant.kind, "kalp");
+  assert.equal(ok(await can.db.from("plants").select("id").eq("active", true), "Can görür").length, 1);
+  ok(await ece.db.from("plant_waterings").insert({ plant_id: plant.id, water_date: day }), "Ece sular");
+  assert.ok((await ece.db.from("plant_waterings").insert({ plant_id: plant.id, water_date: day })).error, "günde bir kez");
+  assert.ok((await ece.db.from("plant_waterings").insert({ plant_id: plant.id, water_date: day, user_id: can.id })).error, "başkası adına sulanamaz");
+  ok(await can.db.from("plant_waterings").insert({ plant_id: plant.id, water_date: day }), "Can sular");
+  assert.equal(ok(await ece.db.from("plant_waterings").select("user_id").eq("plant_id", plant.id), "2/2").length, 2);
+  assert.equal(ok(await yabanci.db.from("plants").select("id"), "Yabancı").length, 0);
+  const second = ok(await can.db.rpc("choose_plant", { plant_kind: "kaktus" }), "tür değiştir");
+  assert.equal(ok(await ece.db.from("plants").select("id, kind").eq("active", true), "tek etkin").length, 1);
+  assert.ok((await ece.db.from("plant_waterings").insert({ plant_id: plant.id, water_date: "2026-01-01" })).error, "eski bitki sulanamaz");
+  assert.equal(ok(await ece.db.from("plant_waterings").select("id").eq("plant_id", second.id), "yeni bitki filiz").length, 0);
+  assert.ok(ok(await ece.db.from("activity").select("type"), "bildirim").some((a) => a.type === "plant"), "Can'ın sulaması Ece'ye bildirilir");
+
+  // Kitaplar
+  const bookId = crypto.randomUUID();
+  ok(await can.db.from("books").insert({ id: bookId, title: "Kürk Mantolu Madonna", author: "Sabahattin Ali" }), "kitap");
+  ok(await ece.db.from("books").update({ status: "okunuyor" }).eq("id", bookId), "Ece işaretler");
+  assert.equal(ok(await can.db.from("books").select("status").eq("id", bookId).single(), "durum").status, "okunuyor");
+  assert.ok((await can.db.from("books").update({ status: "yarım" }).eq("id", bookId)).error, "bilinmeyen durum");
+  assert.equal(ok(await yabanci.db.from("books").select("id"), "Yabancı").length, 0);
+
+  // Mektup: yabancıya gönderilemez (çift dışı alıcı)
+  const toStranger = await ece.db.from("letters").insert({
+    recipient_id: yabanci.id, body: "sızma", sent_at: new Date().toISOString(), deliver_at: new Date(Date.now() + 60_000).toISOString(),
+  });
+  assert.ok(toStranger.error, "çift dışındaki birine mektup gönderilemez");
+
+  // Telefon saati 1 saat geride olsa da süre korunur
+  const skewId = crypto.randomUUID();
+  const past = Date.now() - 3600_000;
+  ok(await ece.db.from("letters").insert({ id: skewId, recipient_id: can.id, body: "Saat farkı", sent_at: new Date(past).toISOString(), deliver_at: new Date(past + 10 * 60_000).toISOString() }), "saat farkı");
+  const skew = ok(await ece.db.from("letters").select("sent_at, deliver_at").eq("id", skewId).single(), "kontrol");
+  const flight = (new Date(skew.deliver_at) - new Date(skew.sent_at)) / 60000;
+  assert.ok(Math.abs(flight - 10) < 0.1, `uçuş süresi korunur (${flight})`);
+  assert.ok(Math.abs(new Date(skew.sent_at) - Date.now()) < 120_000, "gönderim zamanı sunucu saatine göre");
+
+  // Yoldaki mektup: alıcı metni göremez, yalnızca yolda olduğunu görür
+  const letterId = crypto.randomUUID();
+  const sent = new Date();
+  ok(await ece.db.from("letters").insert({ id: letterId, recipient_id: can.id, body: "Seni seviyorum 🕊️", sent_at: sent.toISOString(), deliver_at: new Date(sent.getTime() + 60_000).toISOString(), distance_km: 12.5 }), "mektup");
+  assert.equal(ok(await can.db.from("letters").select("body").eq("id", letterId), "Can okuyamaz").length, 0, "ulaşmadan metin görünmemeli");
+  const inFlight = ok(await can.db.rpc("incoming_letters"), "yolda");
+  const mine = inFlight.find((x) => x.id === letterId);
+  assert.ok(mine, "Can yolda olduğunu görür");
+  assert.equal(mine.body, undefined, "yoldaki mektubun metni dönmemeli");
+  ok(await can.db.rpc("mark_letter_read", { letter_id: letterId }), "ulaşmadan okundu yapılamaz");
+  assert.equal(ok(await ece.db.from("letters").select("read_at").eq("id", letterId).single(), "kontrol").read_at, null);
+
+  // Teslim: dakikalık görev + 1 dk uçuş (en fazla ~2,5 dk bekle)
+  let body = null;
+  for (let i = 0; i < 30 && !body; i++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const rows = ok(await can.db.from("letters").select("body").eq("id", letterId), "bekle");
+    body = rows[0]?.body ?? null;
+  }
+  assert.equal(body, "Seni seviyorum 🕊️", "ulaşınca Can okuyabilir");
+  ok(await can.db.rpc("mark_letter_read", { letter_id: letterId }), "okundu");
+  assert.ok(ok(await ece.db.from("letters").select("read_at").eq("id", letterId).single(), "okundu bilgisi").read_at);
+  let notified = false;
+  for (let i = 0; i < 18 && !notified; i++) {
+    const acts = ok(await can.db.from("activity").select("type, data").eq("type", "letter"), "Can bildirim");
+    notified = acts.some((a) => a.data.id === letterId);
+    if (!notified) await new Promise((r) => setTimeout(r, 5000));
+  }
+  assert.ok(notified, "teslimde Can'a 'mektup geldi' bildirimi");
+  assert.ok(ok(await ece.db.from("activity").select("title, data").eq("type", "letter"), "Ece").some((a) => a.data.id === letterId), "Ece'ye 'mektubun ulaştı'");
+
+  // Konum: yalnızca ikisi de açıkken görünür; kapatınca silinir; partnerin satırı doğrudan okunamaz
+  ok(await ece.db.rpc("share_location", { is_active: true, p_lat: 41.0082, p_lng: 28.9784, p_accuracy: 10 }), "Ece paylaşır");
+  let st = ok(await can.db.rpc("partner_location"), "Can durum");
+  assert.equal(st.partner_active, true);
+  assert.equal(st.partner, null, "Can paylaşmadan Ece'nin konumunu göremez");
+  ok(await can.db.rpc("share_location", { is_active: true, p_lat: 39.9334, p_lng: 32.8597, p_accuracy: 10 }), "Can paylaşır");
+  st = ok(await can.db.rpc("partner_location"), "ikisi de açık");
+  assert.equal(Number(st.partner.lat), 41.0082);
+  assert.equal(ok(await can.db.from("location_shares").select("user_id"), "doğrudan").length, 1, "yalnızca kendi satırı");
+  const approx = ok(await can.db.rpc("partner_approx_location"), "kaba konum");
+  assert.equal(Number(approx.lat), 41, "kaba konum ~10 km'ye yuvarlanır");
+  ok(await ece.db.rpc("share_location", { is_active: false }), "Ece durdurur");
+  st = ok(await can.db.rpc("partner_location"), "durdu");
+  assert.equal(st.partner_active, false);
+  assert.equal(st.partner, null);
+  ok(await can.db.rpc("share_location", { is_active: false }), "Can durdurur");
+  assert.ok(ok(await can.db.from("activity").select("type"), "arama bildirimi").some((a) => a.type === "locate"), "Ece paylaşınca Can'a 'seni arıyor'");
+  assert.ok((await yabanci.db.rpc("share_location", { is_active: true, p_lat: 1, p_lng: 1 })).error, "eşi olmayan paylaşamaz");
+
+  // Bugün kartları: kişiye özel
+  ok(await ece.db.from("profiles").update({ home_cards: { order: ["galeri", "not"], hidden: ["galeri"] } }).eq("id", ece.id), "kartlar");
+  assert.ok((await ece.db.from("profiles").update({ home_cards: ["x"] }).eq("id", ece.id)).error, "nesne olmalı");
+  assert.deepEqual(ok(await ece.db.from("profiles").select("home_cards").eq("id", ece.id).single(), "kontrol").home_cards.hidden, ["galeri"]);
+});
+
 test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", async () => {
   ok(await ece.db.rpc("leave_couple"), "bitir");
   assert.equal(ok(await ece.db.from("notes").select("id"), "Ece notlar").length, 0, "bitmiş çiftin verisi görünmemeli");

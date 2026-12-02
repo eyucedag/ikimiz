@@ -35,6 +35,7 @@ export type Profile = {
   avatar_path: string | null;
   timezone: string | null;
   notification_prefs: Record<string, boolean | string>;
+  home_cards: { order?: string[]; hidden?: string[] };
   created_at: string;
 };
 

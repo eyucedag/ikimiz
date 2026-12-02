@@ -9,6 +9,8 @@ export type PrefKey =
   | "mood"
   | "event"
   | "task"
+  | "letter"
+  | "locate"
   | "special"
   | "reminder"
   | "weekly";
@@ -27,6 +29,12 @@ export const PREF_LABELS: { key: PrefKey; title: string; hint: string }[] = [
     hint: "Eşin takvime plan eklediğinde",
   },
   { key: "task", title: "Görevler", hint: "Eşin sana görev verdiğinde" },
+  { key: "letter", title: "Mektuplar", hint: "Güvercin mektup getirdiğinde" },
+  {
+    key: "locate",
+    title: "Aşkım nerdesin?",
+    hint: "Eşin seni aradığında (konum paylaşımı)",
+  },
   {
     key: "reminder",
     title: "Plan hatırlatıcıları",

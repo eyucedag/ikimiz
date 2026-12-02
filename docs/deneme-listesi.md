@@ -35,6 +35,18 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] (Pazar/Pazartesi) Haftalık özet kartı görünüyor
 - [ ] (Eşin farklı saat dilimindeyse) Eşinin yerel saati görünüyor
 
+## 4b. Ortak yuva (manzara)
+- [ ] Bugün'de manzara: saate göre sabah / gündüz / akşam / gece (gece yıldızlar ve hilal)
+- [ ] Bitkiye dokun → bitki seç (Kalp kalbe karşı / Menekşe / Kaktüs); "Biraz su ver"; bugün 1/2, partner de sulayınca 2/2; günde bir kez
+- [ ] Birkaç gün sulanmazsa bitki soluyor, sulanınca toparlanıyor; tür değiştirince "filizden başlar" uyarısı
+- [ ] Kitaplara dokun → Kitaplar: ekle (ad, yazar, not), Okunacak / Okunuyor / Okundu; raftaki kitap sayısı değişiyor
+- [ ] ✉️ Mektup → yaz; "Konumla uçuş süresini hesapla" (izin yalnızca burada istenir); konum yoksa varsayılan 30 dk açıklaması
+- [ ] Gönderince güvercin iki manzarada da uçuyor; alıcı mektubu ulaşmadan açamıyor ("Yolda · X sonra ulaşır")
+- [ ] Ulaşınca alıcıya bildirim; güvercin rafa konuyor (✉️); dokununca mektup açılıyor; gönderende "okundu"
+- [ ] 📍 Aşkım nerdesin?: dokun → izin; tek taraf açıkken mavi ve partnere "seni arıyor" bildirimi; ikisi açıkken yeşil, ok ve mesafe; çok yakınsanız "Yan yanasınız"
+- [ ] Tekrar dokununca ya da uygulama arka plana geçince paylaşım duruyor
+- [ ] 🧩 Kartları düzenle: kart gizle/göster, ↑↓ ile sırala; partnerin ekranı değişmiyor
+
 ## 5. Takvim
 - [ ] Ay değiştirme okları ve "Bugün" çalışıyor; etkinlikli günlerde nokta var
 - [ ] Etkinlik ekle: başlık, tarih okları, saat ("930" → 09:30), konum, açıklama
