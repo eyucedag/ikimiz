@@ -2,10 +2,11 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 
 import { Body, Button, Field, Message, Screen } from "@/components/ui";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import type { Book } from "@/lib/books";
 import { confirm } from "@/lib/confirm";
-import { deleteRows, insertRow, updateRow } from "@/lib/db";
+import { deleteRows, insertRow, updateGuarded } from "@/lib/db";
 
 export default function KitapDuzenle() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -14,6 +15,7 @@ export default function KitapDuzenle() {
 }
 
 function EditBook({ id }: { id: string }) {
+  const [version, setVersion] = useState(0);
   const { rows, loading } = useCoupleTable<Book>("books", {
     orderBy: "created_at",
     match: { id },
@@ -26,10 +28,11 @@ function EditBook({ id }: { id: string }) {
         </Body>
       </Screen>
     );
-  return <BookForm key={rows[0].id} initial={rows[0]} />;
+  return <BookForm key={`${rows[0].id}:${version}`} onReload={() => setVersion((v) => v + 1)} initial={rows[0]} />;
 }
 
-function BookForm({ initial }: { initial: Book | null }) {
+function BookForm({ initial, onReload }: { initial: Book | null; onReload?: () => void }) {
+  const guard = useEditBase(initial?.updated_at);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [author, setAuthor] = useState(initial?.author ?? "");
   const [note, setNote] = useState(initial?.note ?? "");
@@ -47,7 +50,7 @@ function BookForm({ initial }: { initial: Book | null }) {
       updated_at: new Date().toISOString(),
     };
     const { error } = initial
-      ? await updateRow("books", initial.id, row)
+      ? await updateGuarded("books", initial.id, row, guard.base ?? initial.updated_at)
       : await insertRow("books", row);
     setSaving(false);
     if (error) return setError(error);
@@ -94,6 +97,7 @@ function BookForm({ initial }: { initial: Book | null }) {
         multiline
         placeholder="Neden okumak istiyoruz?"
       />
+      <ConflictBanner visible={guard.stale} onReload={() => onReload?.()} />
       <Message text={error} />
       <Button
         title={initial ? "Kaydet" : "Ekle"}

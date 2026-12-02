@@ -12,6 +12,7 @@ export type SpecialDay = {
   kind: SpecialKind;
   note: string | null;
   created_at: string;
+  updated_at: string;
 };
 
 export const SPECIAL_KINDS: {

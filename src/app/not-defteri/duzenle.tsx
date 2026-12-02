@@ -4,9 +4,10 @@ import { StyleSheet } from "react-native";
 
 import { TextInput } from "@/components/Text";
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import type { NotebookEntry } from "@/lib/categoryTypes";
-import { insertRow, updateRow } from "@/lib/db";
+import { insertRow, updateGuarded } from "@/lib/db";
 import { useAuth } from "@/providers/AuthProvider";
 
 export default function NotDefteriDuzenle() {
@@ -16,6 +17,7 @@ export default function NotDefteriDuzenle() {
 }
 
 function EditEntry({ id }: { id: string }) {
+  const [version, setVersion] = useState(0);
   const { rows, loading } = useCoupleTable<NotebookEntry>("notebook", { orderBy: "updated_at", match: { id } });
   if (!rows[0])
     return (
@@ -23,10 +25,11 @@ function EditEntry({ id }: { id: string }) {
         <Body muted>{loading ? "Yükleniyor…" : "Not bulunamadı; silinmiş olabilir."}</Body>
       </Screen>
     );
-  return <EntryForm key={rows[0].id} initial={rows[0]} />;
+  return <EntryForm key={`${rows[0].id}:${version}`} onReload={() => setVersion((v) => v + 1)} initial={rows[0]} />;
 }
 
-function EntryForm({ initial }: { initial: NotebookEntry | null }) {
+function EntryForm({ initial, onReload }: { initial: NotebookEntry | null; onReload?: () => void }) {
+  const guard = useEditBase(initial?.updated_at);
   const { profile } = useAuth();
   const [title, setTitle] = useState(initial?.title ?? "");
   const [body, setBody] = useState(initial?.body ?? "");
@@ -38,7 +41,7 @@ function EntryForm({ initial }: { initial: NotebookEntry | null }) {
     setError(null);
     setSaving(true);
     const row = { title: title.trim(), body, updated_by: profile?.id, updated_at: new Date().toISOString() };
-    const { error } = initial ? await updateRow("notebook", initial.id, row) : await insertRow("notebook", row);
+    const { error } = initial ? await updateGuarded("notebook", initial.id, row, guard.base ?? initial.updated_at) : await insertRow("notebook", row);
     setSaving(false);
     if (error) return setError(error);
     router.back();
@@ -57,6 +60,7 @@ function EntryForm({ initial }: { initial: NotebookEntry | null }) {
         style={styles.body}
         accessibilityLabel="Not metni"
       />
+      <ConflictBanner visible={guard.stale} onReload={() => onReload?.()} />
       <Message text={error} />
       <Button title="Kaydet" onPress={kaydet} loading={saving} />
     </Screen>

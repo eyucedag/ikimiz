@@ -4,10 +4,11 @@ import { Pressable, StyleSheet, View } from "react-native";
 
 import { Text } from "@/components/Text";
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { confirm } from "@/lib/confirm";
 import { formatShortDate, parseDateInput } from "@/lib/dates";
-import { deleteRows, insertRow, updateRow } from "@/lib/db";
+import { deleteRows, insertRow, updateGuarded } from "@/lib/db";
 import {
   SPECIAL_KINDS,
   type SpecialDay,
@@ -21,6 +22,7 @@ export default function OzelGunDuzenle() {
 }
 
 function EditSpecial({ id }: { id: string }) {
+  const [version, setVersion] = useState(0);
   const { rows, loading } = useCoupleTable<SpecialDay>("special_days", {
     orderBy: "day",
     match: { id },
@@ -33,10 +35,11 @@ function EditSpecial({ id }: { id: string }) {
         </Body>
       </Screen>
     );
-  return <SpecialForm key={rows[0].id} initial={rows[0]} />;
+  return <SpecialForm key={`${rows[0].id}:${version}`} onReload={() => setVersion((v) => v + 1)} initial={rows[0]} />;
 }
 
-function SpecialForm({ initial }: { initial: SpecialDay | null }) {
+function SpecialForm({ initial, onReload }: { initial: SpecialDay | null; onReload?: () => void }) {
+  const guard = useEditBase(initial?.updated_at);
   const [title, setTitle] = useState(initial?.title ?? "");
   const [date, setDate] = useState(initial ? formatShortDate(initial.day) : "");
   const [kind, setKind] = useState<SpecialKind | null>(initial?.kind ?? null);
@@ -65,7 +68,7 @@ function SpecialForm({ initial }: { initial: SpecialDay | null }) {
       note: note.trim() || null,
     };
     const { error } = initial
-      ? await updateRow("special_days", initial.id, row)
+      ? await updateGuarded("special_days", initial.id, row, guard.base ?? initial.updated_at)
       : await insertRow("special_days", row);
     setSaving(false);
     if (error) return setErrors({ form: error });
@@ -140,6 +143,7 @@ function SpecialForm({ initial }: { initial: SpecialDay | null }) {
           {"29 Şubat, şubatın 28 gün çektiği yıllarda 28 Şubat'ta gösterilir."}
         </Body>
       ) : null}
+      <ConflictBanner visible={guard.stale} onReload={() => onReload?.()} />
       <Message text={errors.form ?? null} />
       <Button
         title={initial ? "Kaydet" : "Ekle"}

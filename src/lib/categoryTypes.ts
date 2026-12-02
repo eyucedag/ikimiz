@@ -19,6 +19,7 @@ export type Task = {
   done_by: string | null;
   done_at: string | null;
   created_at: string;
+  updated_at: string;
 };
 
 export type Song = {
@@ -41,6 +42,7 @@ export type Gift = {
   price: number | null;
   url: string | null;
   created_at: string;
+  updated_at: string;
 };
 
 export type Fact = {
@@ -74,6 +76,7 @@ export type VoiceMemory = {
   path: string;
   duration_ms: number;
   created_at: string;
+  updated_at: string;
 };
 
 export type Place = {
@@ -86,6 +89,7 @@ export type Place = {
   lng: number | null;
   note: string | null;
   created_at: string;
+  updated_at: string;
 };
 
 export type StepDay = {

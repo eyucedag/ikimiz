@@ -70,6 +70,37 @@ export async function updateRow(
   return done(table, error);
 }
 
+export type GuardedResult = Result & { conflict: boolean };
+
+/**
+ * Aynı anda düzenleme koruması: kayıt, form açıldığından beri (`since` = o andaki updated_at)
+ * değişmediyse günceller. Arada eşin kaydettiyse ya da kayıt silindiyse hiçbir şey yazılmaz
+ * ve `conflict: true` döner; eski form daha yeni kaydı sessizce ezmez.
+ */
+export async function updateGuarded(
+  table: string,
+  id: string,
+  patch: Record<string, unknown>,
+  since: string,
+): Promise<GuardedResult> {
+  rememberLocal(id);
+  const { data, error } = await supabase
+    .from(table)
+    .update(patch)
+    .eq("id", id)
+    .eq("updated_at", since)
+    .select("id");
+  if (error) return { error: errorMessage(error), conflict: false };
+  if (!data?.length) {
+    return {
+      error: "Bu kayıt sen düzenlerken değişti ya da silindi. Değişikliğin kaydedilmedi.",
+      conflict: true,
+    };
+  }
+  changed(table);
+  return { error: null, conflict: false };
+}
+
 export async function deleteRows(
   table: string,
   ids: string[],

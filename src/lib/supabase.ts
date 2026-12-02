@@ -92,6 +92,7 @@ export type CalendarEvent = {
   countdown: boolean;
   reminder_minutes: 15 | 60 | 1440 | null;
   created_at: string;
+  updated_at: string;
 };
 
 export type List = {
@@ -162,6 +163,7 @@ export type Memory = {
   photo_path: string | null;
   is_milestone: boolean;
   created_at: string;
+  updated_at: string;
 };
 
 export type Idea = {

@@ -5,9 +5,10 @@ import { StyleSheet, View } from "react-native";
 import { RequirePartner } from "@/components/RequirePartner";
 import { Text } from "@/components/Text";
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import type { DocumentItem } from "@/lib/categoryTypes";
-import { insertRow, newId, updateRow } from "@/lib/db";
+import { insertRow, newId, updateGuarded } from "@/lib/db";
 import { displayNameFromFile, fileTypeIcon, fileTypeLabel, formatBytes } from "@/lib/fileUtils";
 import { documentPath, pickDocument, removeStoredFile, uploadFile, type PickedFile } from "@/lib/files";
 import { normalizeUrl } from "@/lib/format";
@@ -23,6 +24,7 @@ export default function DokumanDuzenleEkrani() {
 }
 
 function EditDocument({ id }: { id: string }) {
+  const [version, setVersion] = useState(0);
   const { rows, loading } = useCoupleTable<DocumentItem>("documents", { orderBy: "created_at", match: { id } });
   const d = rows[0];
   if (!d)
@@ -31,10 +33,16 @@ function EditDocument({ id }: { id: string }) {
         <Body muted>{loading ? "Yükleniyor…" : "Kayıt bulunamadı; silinmiş olabilir."}</Body>
       </Screen>
     );
-  return d.kind === "link" ? <LinkForm key={d.id} initial={d} /> : <RenameFile key={d.id} doc={d} />;
+  const reload = () => setVersion((v) => v + 1);
+  return d.kind === "link" ? (
+    <LinkForm key={`${d.id}:${version}`} initial={d} onReload={reload} />
+  ) : (
+    <RenameFile key={`${d.id}:${version}`} doc={d} onReload={reload} />
+  );
 }
 
-function LinkForm({ initial }: { initial: DocumentItem | null }) {
+function LinkForm({ initial, onReload }: { initial: DocumentItem | null; onReload?: () => void }) {
+  const guard = useEditBase(initial?.updated_at);
   const [name, setName] = useState(initial?.name ?? "");
   const [url, setUrl] = useState(initial?.url ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +54,7 @@ function LinkForm({ initial }: { initial: DocumentItem | null }) {
     const label = name.trim() || link.replace(/^https?:\/\//, "").slice(0, 120);
     setBusy(true);
     const { error } = initial
-      ? await updateRow("documents", initial.id, { name: label, url: link })
+      ? await updateGuarded("documents", initial.id, { name: label, url: link }, guard.base ?? initial.updated_at)
       : await insertRow("documents", { kind: "link", name: label, url: link });
     setBusy(false);
     if (error) return setError(error);
@@ -57,18 +65,20 @@ function LinkForm({ initial }: { initial: DocumentItem | null }) {
     <Screen>
       <Field label="Görünen ad" value={name} onChangeText={setName} maxLength={120} placeholder="Otel rezervasyonu" />
       <Field label="Web adresi" value={url} onChangeText={setUrl} autoCapitalize="none" autoCorrect={false} keyboardType="url" maxLength={2000} placeholder="https://…" />
+      <ConflictBanner visible={guard.stale} onReload={() => onReload?.()} />
       <Message text={error} />
       <Button title="Kaydet" onPress={kaydet} loading={busy} />
     </Screen>
   );
 }
 
-function RenameFile({ doc }: { doc: DocumentItem }) {
+function RenameFile({ doc, onReload }: { doc: DocumentItem; onReload: () => void }) {
+  const guard = useEditBase(doc.updated_at);
   const [name, setName] = useState(doc.name);
   const [error, setError] = useState<string | null>(null);
   async function kaydet() {
     if (!name.trim()) return setError("Bir ad yaz.");
-    const { error } = await updateRow("documents", doc.id, { name: name.trim() });
+    const { error } = await updateGuarded("documents", doc.id, { name: name.trim() }, guard.base ?? doc.updated_at);
     if (error) return setError(error);
     router.back();
   }
@@ -76,6 +86,7 @@ function RenameFile({ doc }: { doc: DocumentItem }) {
     <Screen>
       <FileSummary icon={fileTypeIcon(doc.mime_type)} type={fileTypeLabel(doc.mime_type)} size={doc.size_bytes} />
       <Field label="Görünen ad" value={name} onChangeText={setName} maxLength={120} />
+      <ConflictBanner visible={guard.stale} onReload={onReload} />
       <Message text={error} />
       <Button title="Kaydet" onPress={kaydet} />
     </Screen>

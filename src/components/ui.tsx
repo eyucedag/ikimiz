@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  useWindowDimensions,
   View,
   type TextInputProps,
 } from "react-native";
@@ -26,13 +27,27 @@ export const colors = {
   success: "#2E7D4F",
 };
 
+/** Tablette ve yatay ekranda içerik bu genişliği aşmaz, ortalanır (satırlar okunaklı kalsın). */
+export const CONTENT_MAX = 720;
+export const CONTENT_MAX_WIDE = 1100;
+
+/** İçeriğin kullanılabilir genişliği (kenar boşlukları düşülmüş). */
+export function useContentWidth(wide = false) {
+  const { width } = useWindowDimensions();
+  return Math.min(width, wide ? CONTENT_MAX_WIDE : CONTENT_MAX) - 48;
+}
+
 export function Screen({
   children,
   scroll = true,
+  wide = false,
 }: {
   children: ReactNode;
   scroll?: boolean;
+  /** Izgara / iki sütunlu ekranlar için daha geniş sınır */
+  wide?: boolean;
 }) {
+  const limit = { maxWidth: wide ? CONTENT_MAX_WIDE : CONTENT_MAX };
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right"]}>
       <KeyboardAvoidingView
@@ -41,13 +56,13 @@ export function Screen({
       >
         {scroll ? (
           <ScrollView
-            contentContainerStyle={styles.content}
+            contentContainerStyle={[styles.content, limit]}
             keyboardShouldPersistTaps="handled"
           >
             {children}
           </ScrollView>
         ) : (
-          <View style={[styles.flex, styles.content]}>{children}</View>
+          <View style={[styles.flex, styles.content, limit]}>{children}</View>
         )}
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -157,7 +172,7 @@ export function Card({ children }: { children: ReactNode }) {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.bg },
   flex: { flex: 1 },
-  content: { padding: 24, gap: 16, flexGrow: 1 },
+  content: { padding: 24, gap: 16, flexGrow: 1, width: "100%", alignSelf: "center" },
   title: { fontSize: 28, fontWeight: "700", color: colors.text },
   body: { fontSize: 16, lineHeight: 22, color: colors.text },
   field: { gap: 6 },

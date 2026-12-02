@@ -10,6 +10,7 @@ import {
 } from "react-native";
 
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import {
   addDays,
@@ -18,7 +19,7 @@ import {
   parseTimeInput,
   todayISO,
 } from "@/lib/dates";
-import { deleteRows, insertRow, updateRow } from "@/lib/db";
+import { deleteRows, insertRow, updateGuarded } from "@/lib/db";
 import { REPEAT_OPTIONS, type Repeat } from "@/lib/recurrence";
 import type { CalendarEvent } from "@/lib/supabase";
 import { Text } from "@/components/Text";
@@ -52,6 +53,7 @@ export default function EtkinlikEkrani() {
 
 /** Düzenlenecek etkinliği (yalnızca onu) yükler. */
 function EditEvent({ id }: { id: string }) {
+  const [version, setVersion] = useState(0);
   const { rows: events, loading } = useCoupleTable<CalendarEvent>("events", {
     orderBy: "event_date",
     match: { id },
@@ -66,17 +68,20 @@ function EditEvent({ id }: { id: string }) {
       </Screen>
     );
   return (
-    <EventForm key={event.id} initial={event} defaultDate={event.event_date} />
+    <EventForm key={`${event.id}:${version}`}
+      onReload={() => setVersion((v) => v + 1)} initial={event} defaultDate={event.event_date} />
   );
 }
 
 function EventForm({
   initial,
+  onReload,
   defaultDate,
 }: {
-  initial: CalendarEvent | null;
+  initial: CalendarEvent | null; onReload?: () => void;
   defaultDate: string;
 }) {
+  const guard = useEditBase(initial?.updated_at);
   const editing = Boolean(initial);
 
   const [title, setTitle] = useState(initial?.title ?? "");
@@ -122,7 +127,7 @@ function EventForm({
     };
     setSaving(true);
     const { error } = initial
-      ? await updateRow("events", initial.id, row)
+      ? await updateGuarded("events", initial.id, row, guard.base ?? initial.updated_at)
       : await insertRow("events", row);
     setSaving(false);
     if (error) return setError(error);
@@ -291,6 +296,7 @@ function EventForm({
         placeholder="İsteğe bağlı"
       />
 
+      <ConflictBanner visible={guard.stale} onReload={() => onReload?.()} />
       <Message text={error} />
       <Button
         title={editing ? "Kaydet" : "Ekle"}

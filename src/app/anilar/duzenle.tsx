@@ -4,9 +4,10 @@ import { StyleSheet, Switch, View } from "react-native";
 
 import { Photo } from "@/components/Photo";
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
-import { insertRow, newId, updateRow } from "@/lib/db";
+import { insertRow, newId, updateGuarded } from "@/lib/db";
 import {
   pickPhoto,
   removePhoto,
@@ -36,6 +37,7 @@ export default function AniDuzenleEkrani() {
 
 /** Düzenlenecek anıyı (yalnızca onu) yükler. */
 function EditMemory({ id }: { id: string }) {
+  const [version, setVersion] = useState(0);
   const { rows, loading } = useCoupleTable<Memory>("memories", {
     orderBy: "memory_date",
     match: { id },
@@ -51,7 +53,8 @@ function EditMemory({ id }: { id: string }) {
     );
   return (
     <MemoryForm
-      key={memory.id}
+      key={`${memory.id}:${version}`}
+      onReload={() => setVersion((v) => v + 1)}
       initial={memory}
       milestoneDefault={memory.is_milestone}
     />
@@ -60,13 +63,15 @@ function EditMemory({ id }: { id: string }) {
 
 function MemoryForm({
   initial,
+  onReload,
   milestoneDefault,
   titleDefault,
 }: {
-  initial: Memory | null;
+  initial: Memory | null; onReload?: () => void;
   milestoneDefault: boolean;
   titleDefault?: string;
 }) {
+  const guard = useEditBase(initial?.updated_at);
   const { profile } = useAuth();
   const [title, setTitle] = useState(initial?.title ?? titleDefault ?? "");
   const [date, setDate] = useState(
@@ -128,7 +133,7 @@ function MemoryForm({
         photo_path: photoPath,
       };
       const { error } = initial
-        ? await updateRow("memories", initial.id, row)
+        ? await updateGuarded("memories", initial.id, row, guard.base ?? initial.updated_at)
         : await insertRow("memories", { id: memoryId, ...row });
       if (error) {
         if (photo && photoPath) await removePhoto(photoPath);
@@ -245,6 +250,7 @@ function MemoryForm({
         />
       </View>
 
+      <ConflictBanner visible={guard.stale} onReload={() => onReload?.()} />
       <Message text={error} />
       {photo ? (
         <Text style={styles.hint}>

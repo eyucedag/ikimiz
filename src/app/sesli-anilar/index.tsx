@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
 import { IconButton } from "@/components/IconButton";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { RequirePartner } from "@/components/RequirePartner";
 import { Text } from "@/components/Text";
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
@@ -11,7 +12,7 @@ import { useCoupleTable } from "@/hooks/useCoupleTable";
 import type { VoiceMemory } from "@/lib/categoryTypes";
 import { confirm } from "@/lib/confirm";
 import { timeAgo } from "@/lib/dates";
-import { deleteRows, updateRow } from "@/lib/db";
+import { deleteRows, updateGuarded } from "@/lib/db";
 import { formatDuration } from "@/lib/fileUtils";
 import { removeStoredFile } from "@/lib/files";
 import { signedUrl } from "@/lib/photos";
@@ -117,15 +118,22 @@ function SesliAnilar() {
 function TitleEditor({ memory, onClose }: { memory: VoiceMemory; onClose: () => void }) {
   const [title, setTitle] = useState(memory.title);
   const [error, setError] = useState<string | null>(null);
+  const guard = useEditBase(memory.updated_at);
+  function reload() {
+    setTitle(memory.title);
+    setError(null);
+    guard.resetBase();
+  }
   async function kaydet() {
     if (!title.trim()) return setError("Başlık boş olamaz.");
-    const { error } = await updateRow("voice_memories", memory.id, { title: title.trim() });
+    const { error } = await updateGuarded("voice_memories", memory.id, { title: title.trim() }, guard.base ?? memory.updated_at);
     if (error) return setError(error);
     onClose();
   }
   return (
     <View style={{ gap: 8 }}>
       <Field label="Başlık" value={title} onChangeText={setTitle} maxLength={120} autoFocus />
+      <ConflictBanner visible={guard.stale} onReload={reload} />
       <Message text={error} />
       <Button title="Kaydet" onPress={kaydet} />
     </View>

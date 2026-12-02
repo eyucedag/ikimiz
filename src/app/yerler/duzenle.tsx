@@ -4,10 +4,11 @@ import { useState } from "react";
 
 import { RequirePartner } from "@/components/RequirePartner";
 import { Body, Button, Field, Message, Screen } from "@/components/ui";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import type { Place } from "@/lib/categoryTypes";
 import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
-import { insertRow, updateRow } from "@/lib/db";
+import { insertRow, updateGuarded } from "@/lib/db";
 import { parseLatLng } from "@/lib/fileUtils";
 
 export default function YerDuzenleEkrani() {
@@ -20,6 +21,7 @@ export default function YerDuzenleEkrani() {
 }
 
 function EditPlace({ id }: { id: string }) {
+  const [version, setVersion] = useState(0);
   const { rows, loading } = useCoupleTable<Place>("places", { orderBy: "created_at", match: { id } });
   if (!rows[0])
     return (
@@ -27,12 +29,13 @@ function EditPlace({ id }: { id: string }) {
         <Body muted>{loading ? "Yükleniyor…" : "Yer bulunamadı; silinmiş olabilir."}</Body>
       </Screen>
     );
-  return <PlaceForm key={rows[0].id} initial={rows[0]} />;
+  return <PlaceForm key={`${rows[0].id}:${version}`} onReload={() => setVersion((v) => v + 1)} initial={rows[0]} />;
 }
 
 const fmt = (n: number) => n.toFixed(5);
 
-function PlaceForm({ initial }: { initial: Place | null }) {
+function PlaceForm({ initial, onReload }: { initial: Place | null; onReload?: () => void }) {
+  const guard = useEditBase(initial?.updated_at);
   const [name, setName] = useState(initial?.name ?? "");
   const [date, setDate] = useState(initial?.visited_on ? formatShortDate(initial.visited_on) : "");
   const [coords, setCoords] = useState(initial?.lat != null && initial.lng != null ? `${fmt(initial.lat)}, ${fmt(initial.lng)}` : "");
@@ -94,7 +97,7 @@ function PlaceForm({ initial }: { initial: Place | null }) {
     if (ll === undefined) return setError("Konumu “enlem, boylam” biçiminde yaz (ör. 36.20, 29.64) ya da boş bırak.");
     setBusy("kaydet");
     const row = { name: name.trim(), visited_on: visited, lat: ll?.lat ?? null, lng: ll?.lng ?? null, note: note.trim() || null };
-    const { error } = initial ? await updateRow("places", initial.id, row) : await insertRow("places", row);
+    const { error } = initial ? await updateGuarded("places", initial.id, row, guard.base ?? initial.updated_at) : await insertRow("places", row);
     setBusy(null);
     if (error) return setError(error);
     router.back();
@@ -117,6 +120,7 @@ function PlaceForm({ initial }: { initial: Place | null }) {
       {coords ? <Button title="Konumu kaldır" variant="link" onPress={() => setCoords("")} /> : null}
       <Message text={info} tone="success" />
       <Field label="Not (isteğe bağlı)" value={note} onChangeText={setNote} maxLength={1000} multiline placeholder="En güzel gün batımını orada izledik" />
+      <ConflictBanner visible={guard.stale} onReload={() => onReload?.()} />
       <Message text={error} />
       <Button title="Kaydet" onPress={kaydet} loading={busy === "kaydet"} />
     </Screen>

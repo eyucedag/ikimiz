@@ -11,6 +11,15 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] Yanlış parolayla giriş: "E-posta ya da parola hatalı" mesajı
 - [ ] Çıkış yapıp tekrar giriş yapılabiliyor
 
+## 1b. Hesapsız deneme alanı
+- [ ] Giriş ekranında "Hesap açmadan dene" → "İkimiz’i dene" ekranı; ilk açılışta hiç örnek kayıt yok
+- [ ] Her deneme ekranında "Deneme alanı · yalnızca bu telefonda, partnerine hiçbir şey gönderilmez" kutusu
+- [ ] Takvim: plan ekle (tarih, isteğe bağlı saat), Yaklaşanlar / Geçmiş, sil
+- [ ] Notlar: ekle, sil · Listeler: liste oluştur, madde ekle, işaretle (üstü çizili), madde/liste sil
+- [ ] Uygulamayı kapatıp açınca deneme alanı ve kayıtlar duruyor
+- [ ] "Hesap oluştur" → kayıt ekranı; hesap açınca deneme kayıtları ortak alanda GÖRÜNMÜYOR
+- [ ] "Deneme kayıtlarını sil ve çık" onay soruyor, girişe dönüyor; tekrar denemeye girince boş
+
 ## 2. Eşleşme (Ayarlar → Partnerle eşleş)
 - [ ] Eşleşmeden uygulama açılıyor; Bugün'de "Ortak yuvanızı kurun" kartı, Kategoriler'de ortak alanlar eşleşmeye yönlendiriyor
 - [ ] Telefon A: "Kod oluştur" → 6 karakterlik kod ve geçerlilik; "Kopyala" ve "Paylaş" çalışıyor
@@ -46,6 +55,17 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] 📍 Aşkım nerdesin?: dokun → izin; tek taraf açıkken mavi ve partnere "seni arıyor" bildirimi; ikisi açıkken yeşil, ok ve mesafe; çok yakınsanız "Yan yanasınız"
 - [ ] Tekrar dokununca ya da uygulama arka plana geçince paylaşım duruyor
 - [ ] 🧩 Kartları düzenle: kart gizle/göster, ↑↓ ile sırala; partnerin ekranı değişmiyor
+
+## 4c. Tablet ve yatay ekran
+- [ ] Telefonu yan çevirince ekranlar dönüyor; yazılar, kartlar ve düğmeler ekran dışına taşmıyor
+- [ ] Tablette (ya da yatay geniş ekranda) içerik ortalanıyor; Bugün kartları iki sütun, Kategoriler 4–6 sütun
+
+## 4d. Aynı anda düzenleme
+- [ ] İki telefonda aynı kaydı (ör. Not Defteri notu, plan, hediye fikri) düzenlemeye aç
+- [ ] A kaydetsin; B'nin formunda "… bu kaydı sen düzenlerken değiştirdi" uyarısı çıkıyor
+- [ ] B yine de "Kaydet"e basarsa A'nın değişikliği korunuyor, B'ye "değişikliğin kaydedilmedi" yazıyor
+- [ ] B "Güncel kaydı aç" → form A'nın kaydettiği hâliyle açılıyor, düzenleyip kaydedebiliyor
+- [ ] Görevde biri kutuyu işaretlerken diğerinin başlık düzenlemesi bozulmuyor
 
 ## 5. Takvim
 - [ ] Ay değiştirme okları ve "Bugün" çalışıyor; etkinlikli günlerde nokta var

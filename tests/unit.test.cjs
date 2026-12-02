@@ -462,3 +462,39 @@ test("ses süresi, koordinat, harita bölgesi, adım biriktirme", () => {
   assert.deepEqual(fu.addSteps({ date: "2026-12-01", steps: 9000 }, "2026-12-02", 10), { date: "2026-12-02", steps: 10 }, "yeni gün sıfırdan");
   assert.equal(fu.addSteps(null, "2026-12-02", 999999).steps, 200000);
 });
+
+const tr = require("@/lib/trial");
+
+test("deneme alanı: boş başlar, kayıtlar yalnızca yerel veride", () => {
+  assert.deepEqual(tr.parseTrial(null), tr.EMPTY_TRIAL, "ilk açılışta örnek veri yok");
+  assert.deepEqual(tr.parseTrial("{bozuk"), tr.EMPTY_TRIAL);
+  assert.deepEqual(tr.parseTrial(JSON.stringify({ version: 9 })), tr.EMPTY_TRIAL);
+  let d = tr.EMPTY_TRIAL;
+  d = tr.addEvent(d, { title: "Sinema", date: "2026-12-10", time: "20:00" }, "e2");
+  d = tr.addEvent(d, { title: "Kahvaltı", date: "2026-12-05" }, "e1");
+  d = tr.addEvent(d, { title: "  ", date: "2026-12-05" });
+  d = tr.addEvent(d, { title: "Bozuk", date: "05.12.2026" });
+  assert.deepEqual(d.events.map((e) => e.id), ["e1", "e2"], "tarihe göre sıralı, geçersizler eklenmez");
+  const { upcoming, past } = tr.splitEvents(d, "2026-12-07");
+  assert.equal(upcoming[0].title, "Sinema");
+  assert.equal(past[0].title, "Kahvaltı");
+  d = tr.removeEvent(d, "e1");
+  assert.equal(d.events.length, 1);
+  d = tr.addNote(d, "  merhaba  ", new Date("2026-12-02T10:00:00Z"), "n1");
+  d = tr.addNote(d, "");
+  assert.equal(d.notes.length, 1);
+  assert.equal(d.notes[0].text, "merhaba");
+  d = tr.addList(d, "Market", "l1");
+  d = tr.addItem(d, "l1", "Süt", "i1");
+  d = tr.addItem(d, "l1", "Ekmek", "i2");
+  d = tr.toggleItem(d, "l1", "i1");
+  assert.deepEqual(tr.trialCounts(d), { events: 1, notes: 1, lists: 1, items: 2 });
+  assert.equal(d.lists[0].items[0].done, true);
+  d = tr.removeItem(d, "l1", "i2");
+  assert.equal(d.lists[0].items.length, 1);
+  const before = d;
+  assert.equal(tr.addList(d, " "), before, "boş ad değişiklik yapmaz");
+  assert.deepEqual(tr.parseTrial(JSON.stringify(d)), d, "kaydedip geri okunabilir");
+  assert.equal(tr.removeList(d, "l1").lists.length, 0);
+  assert.equal(tr.EMPTY_TRIAL.events.length, 0, "boş şablon değişmedi");
+});

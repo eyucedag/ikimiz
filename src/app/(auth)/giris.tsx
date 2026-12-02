@@ -5,8 +5,10 @@ import { View } from "react-native";
 import { Body, Button, Field, Message, Screen, Title } from "@/components/ui";
 import { hasSeenOnboarding } from "@/lib/onboarding";
 import { errorMessage, supabase } from "@/lib/supabase";
+import { useTrial } from "@/providers/TrialProvider";
 
 export default function GirisEkrani() {
+  const { start: startTrial } = useTrial();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -81,6 +83,15 @@ export default function GirisEkrani() {
         title="Hesap oluştur"
         variant="secondary"
         onPress={() => router.push("/kayit")}
+      />
+      <Button
+        title="Hesap açmadan dene"
+        variant="link"
+        onPress={async () => {
+          await startTrial();
+          // Koruma değişince yönlendirici deneme alanına geçer; garanti olsun diye bir sonraki turda da gidilir.
+          setTimeout(() => router.replace("/deneme"), 0);
+        }}
       />
     </Screen>
   );

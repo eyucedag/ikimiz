@@ -17,6 +17,7 @@ import { isSupabaseConfigured } from "@/lib/supabase";
 import { AuthProvider, useAuth } from "@/providers/AuthProvider";
 import { NotificationsBridge } from "@/providers/NotificationsBridge";
 import { ActivityProvider } from "@/providers/ActivityProvider";
+import { TrialProvider, useTrial } from "@/providers/TrialProvider";
 import { KissOverlay } from "@/components/KissOverlay";
 import { Text } from "@/components/Text";
 
@@ -32,8 +33,9 @@ const pushedHeader = {
 function RootNavigator() {
   const { loading, session, profile, profileError, refreshProfile, paired } =
     useAuth();
+  const trial = useTrial();
 
-  if (loading) {
+  if (loading || !trial.loaded) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={colors.primary} size="large" />
@@ -84,12 +86,26 @@ function RootNavigator() {
         <Stack.Screen name="davet/[kod]" options={{ headerShown: false }} />
 
         {/* Oturum yok → giriş/kayıt */}
-        <Stack.Protected guard={!signedIn}>
+        <Stack.Protected
+          guard={!signedIn && !trial.active}
+          redirectTo={signedIn ? "/" : "/deneme"}
+        >
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
 
+        {/* Oturum yok, deneme alanı açık → yalnızca cihazda takvim / not / liste */}
+        <Stack.Protected
+          guard={!signedIn && trial.active}
+          redirectTo={signedIn ? "/" : "/giris"}
+        >
+          <Stack.Screen name="(deneme)" />
+        </Stack.Protected>
+
         {/* Oturum var → uygulama. Ortak alan gerektiren ekranlar eşleşmemişse "önce eşleş" gösterir. */}
-        <Stack.Protected guard={signedIn}>
+        <Stack.Protected
+          guard={signedIn}
+          redirectTo={trial.active ? "/deneme" : "/giris"}
+        >
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
             name="eslestir"
@@ -276,9 +292,11 @@ export default function RootLayout() {
       <StatusBar style="dark" />
       {isSupabaseConfigured ? (
         <AuthProvider>
-          <ActivityProvider>
-            <RootNavigator />
-          </ActivityProvider>
+          <TrialProvider>
+            <ActivityProvider>
+              <RootNavigator />
+            </ActivityProvider>
+          </TrialProvider>
         </AuthProvider>
       ) : (
         <View style={styles.center}>

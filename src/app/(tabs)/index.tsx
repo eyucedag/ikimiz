@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { CouplePhoto } from "@/components/CouplePhoto";
 import { HomeScene } from "@/components/HomeScene";
@@ -17,6 +17,7 @@ import {
   Message,
   Screen,
   Title,
+  useContentWidth,
 } from "@/components/ui";
 import { WeeklySummary } from "@/components/WeeklySummary";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
@@ -66,7 +67,7 @@ export default function BugunEkrani() {
   const today = todayISO();
 
   return (
-    <Screen>
+    <Screen wide>
       <View style={styles.header}>
         <View style={{ gap: 2, flex: 1 }}>
           <Body muted>{formatLongDate(today)}</Body>
@@ -204,8 +205,9 @@ function PairedHome({ today }: { today: string }) {
   const nextUp = upcoming[0];
 
   // Manzara: zaman, bitki, kitaplar, güvercin
-  const { width } = useWindowDimensions();
-  const sceneWidth = Math.min(width, 720) - 48;
+  const contentWidth = useContentWidth(true);
+  const sceneWidth = Math.min(contentWidth, 672);
+  const twoColumns = contentWidth >= 820;
   const [time, setTime] = useState(timeOfDay());
   useEffect(() => {
     const t = setInterval(() => setTime(timeOfDay()), 60_000);
@@ -516,24 +518,26 @@ function PairedHome({ today }: { today: string }) {
         <LiveCounter anniversary={couple.anniversary} />
       ) : null}
 
-      <HomeScene
-        width={sceneWidth}
-        time={time}
-        plant={plantForScene}
-        bookCount={books.length}
-        pigeon={pigeon}
-        plantLabel={plantLabel}
-        onPlant={() => router.push("/bitki")}
-        onBooks={() => router.push("/kitaplar")}
-        onPigeon={() =>
-          letters.unreadDelivered[0]
-            ? router.push({
-                pathname: "/mektup/[id]",
-                params: { id: letters.unreadDelivered[0].id },
-              })
-            : router.push("/mektup")
-        }
-      />
+      <View style={{ alignItems: "center" }}>
+        <HomeScene
+          width={sceneWidth}
+          time={time}
+          plant={plantForScene}
+          bookCount={books.length}
+          pigeon={pigeon}
+          plantLabel={plantLabel}
+          onPlant={() => router.push("/bitki")}
+          onBooks={() => router.push("/kitaplar")}
+          onPigeon={() =>
+            letters.unreadDelivered[0]
+              ? router.push({
+                  pathname: "/mektup/[id]",
+                  params: { id: letters.unreadDelivered[0].id },
+                })
+              : router.push("/mektup")
+          }
+        />
+      </View>
       <View style={styles.actions}>
         <Action
           emoji="🧩"
@@ -554,9 +558,22 @@ function PairedHome({ today }: { today: string }) {
       </View>
       <Message text={kissMsg?.text ?? null} tone={kissMsg?.tone} />
 
-      {visibleCards.map((c) => (
-        <Fragment key={c.key}>{cardNodes[c.key]}</Fragment>
-      ))}
+      {twoColumns ? (
+        // Tablet / yatay: kartlar sırayla iki sütuna dağılır
+        <View style={styles.columns}>
+          {[0, 1].map((col) => (
+            <View key={col} style={styles.column}>
+              {visibleCards
+                .filter((_, i) => i % 2 === col)
+                .map((c) => (
+                  <Fragment key={c.key}>{cardNodes[c.key]}</Fragment>
+                ))}
+            </View>
+          ))}
+        </View>
+      ) : (
+        visibleCards.map((c) => <Fragment key={c.key}>{cardNodes[c.key]}</Fragment>)
+      )}
     </>
   );
 }
@@ -792,6 +809,8 @@ const styles = StyleSheet.create({
   },
   cardTitle: { flex: 1, fontSize: 14, fontWeight: "700", color: colors.muted },
   chevron: { fontSize: 20, color: colors.muted },
+  columns: { flexDirection: "row", gap: 16, alignItems: "flex-start" },
+  column: { flex: 1, gap: 16, minWidth: 0 },
   otherRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   big: { fontSize: 17, fontWeight: "700", color: colors.text },
   meta: { fontSize: 13, fontWeight: "400", color: colors.muted },

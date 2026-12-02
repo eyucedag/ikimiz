@@ -3,9 +3,10 @@ import { useState } from "react";
 
 import { RequirePartner } from "@/components/RequirePartner";
 import { Body, Button, Field, Message, Screen } from "@/components/ui";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import type { Gift } from "@/lib/categoryTypes";
-import { insertRow, updateRow } from "@/lib/db";
+import { insertRow, updateGuarded } from "@/lib/db";
 import { normalizeUrl, parsePrice } from "@/lib/format";
 
 export default function HediyeDuzenleEkrani() {
@@ -18,6 +19,7 @@ export default function HediyeDuzenleEkrani() {
 }
 
 function EditGift({ id }: { id: string }) {
+  const [version, setVersion] = useState(0);
   const { rows, loading } = useCoupleTable<Gift>("gifts", { orderBy: "created_at", match: { id } });
   if (!rows[0])
     return (
@@ -25,7 +27,7 @@ function EditGift({ id }: { id: string }) {
         <Body muted>{loading ? "Yükleniyor…" : "Fikir bulunamadı; silinmiş olabilir."}</Body>
       </Screen>
     );
-  return <GiftForm key={rows[0].id} initial={rows[0]} />;
+  return <GiftForm key={`${rows[0].id}:${version}`} onReload={() => setVersion((v) => v + 1)} initial={rows[0]} />;
 }
 
 function priceText(v: number | null) {
@@ -33,7 +35,8 @@ function priceText(v: number | null) {
   return Number(v).toLocaleString("tr-TR", { maximumFractionDigits: 2 });
 }
 
-function GiftForm({ initial }: { initial: Gift | null }) {
+function GiftForm({ initial, onReload }: { initial: Gift | null; onReload?: () => void }) {
+  const guard = useEditBase(initial?.updated_at);
   const [name, setName] = useState(initial?.name ?? "");
   const [desc, setDesc] = useState(initial?.description ?? "");
   const [price, setPrice] = useState(priceText(initial?.price ?? null));
@@ -49,7 +52,7 @@ function GiftForm({ initial }: { initial: Gift | null }) {
     if (link === undefined) return setError("Bağlantı geçerli değil (ör. https://…).");
     setBusy(true);
     const row = { name: name.trim(), description: desc.trim() || null, price: p, url: link };
-    const { error } = initial ? await updateRow("gifts", initial.id, row) : await insertRow("gifts", row);
+    const { error } = initial ? await updateGuarded("gifts", initial.id, row, guard.base ?? initial.updated_at) : await insertRow("gifts", row);
     setBusy(false);
     if (error) return setError(error);
     router.back();
@@ -70,6 +73,7 @@ function GiftForm({ initial }: { initial: Gift | null }) {
         maxLength={2000}
         placeholder="https://…"
       />
+      <ConflictBanner visible={guard.stale} onReload={() => onReload?.()} />
       <Message text={error} />
       <Button title="Kaydet" onPress={kaydet} loading={busy} />
       <Body muted>Hediye fikirleri partnerine bildirim olarak gitmez; yine de bu alanı ikiniz de görebilirsiniz.</Body>

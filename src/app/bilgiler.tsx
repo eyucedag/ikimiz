@@ -2,13 +2,14 @@ import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 
 import { IconButton } from "@/components/IconButton";
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { RequirePartner } from "@/components/RequirePartner";
 import { Text } from "@/components/Text";
 import { Body, Button, Card, colors, Field, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import type { Fact } from "@/lib/categoryTypes";
 import { confirm } from "@/lib/confirm";
-import { deleteRows, insertRow, updateRow } from "@/lib/db";
+import { deleteRows, insertRow, updateGuarded } from "@/lib/db";
 
 export default function BilgilerEkrani() {
   return (
@@ -92,11 +93,19 @@ function FactForm({ fact, titleDefault = "", onClose }: { fact: Fact | null; tit
   const [title, setTitle] = useState(fact?.title ?? titleDefault);
   const [value, setValue] = useState(fact?.value ?? "");
   const [error, setError] = useState<string | null>(null);
+  const guard = useEditBase(fact?.updated_at);
+  function reload() {
+    if (!fact) return;
+    setTitle(fact.title);
+    setValue(fact.value);
+    setError(null);
+    guard.resetBase();
+  }
 
   async function kaydet() {
     if (!title.trim() || !value.trim()) return setError("Başlığı ve bilgiyi yaz.");
-    const row = { title: title.trim(), value: value.trim(), updated_at: new Date().toISOString() };
-    const { error } = fact ? await updateRow("facts", fact.id, row) : await insertRow("facts", row);
+    const row = { title: title.trim(), value: value.trim() };
+    const { error } = fact ? await updateGuarded("facts", fact.id, row, guard.base ?? fact.updated_at) : await insertRow("facts", row);
     if (error) return setError(error);
     onClose();
   }
@@ -105,6 +114,7 @@ function FactForm({ fact, titleDefault = "", onClose }: { fact: Fact | null; tit
     <Card>
       <Field label="Başlık" value={title} onChangeText={setTitle} maxLength={80} placeholder="Ayakkabı numarası" autoFocus={!title} />
       <Field label="Bilgi" value={value} onChangeText={setValue} maxLength={300} placeholder="38" autoFocus={!!title} />
+      <ConflictBanner visible={guard.stale} onReload={reload} />
       <Message text={error} />
       <Button title="Kaydet" onPress={kaydet} />
       <Button title="Vazgeç" variant="link" onPress={onClose} />

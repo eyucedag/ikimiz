@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 
+import { ConflictBanner, useEditBase } from "@/components/EditConflict";
 import { RequirePartner } from "@/components/RequirePartner";
 import { Text } from "@/components/Text";
 import { Body, Button, Card, colors, Field, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import type { Task } from "@/lib/categoryTypes";
 import { confirm } from "@/lib/confirm";
-import { deleteRows, insertRow, updateRow } from "@/lib/db";
+import { deleteRows, insertRow, updateGuarded, updateRow } from "@/lib/db";
 import { useAuth } from "@/providers/AuthProvider";
 
 export default function GorevlerEkrani() {
@@ -111,10 +112,17 @@ function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
   const [title, setTitle] = useState(task.title);
   const [desc, setDesc] = useState(task.description ?? "");
   const [error, setError] = useState<string | null>(null);
+  const guard = useEditBase(task.updated_at);
+  function reload() {
+    setTitle(task.title);
+    setDesc(task.description ?? "");
+    setError(null);
+    guard.resetBase();
+  }
 
   async function kaydet() {
     if (!title.trim()) return setError("Başlık boş olamaz.");
-    const { error } = await updateRow("tasks", task.id, { title: title.trim(), description: desc.trim() || null });
+    const { error } = await updateGuarded("tasks", task.id, { title: title.trim(), description: desc.trim() || null }, guard.base ?? task.updated_at);
     if (error) return setError(error);
     onClose();
   }
@@ -128,6 +136,7 @@ function TaskEditor({ task, onClose }: { task: Task; onClose: () => void }) {
     <View style={{ gap: 8, marginTop: 8 }}>
       <Field label="Görev" value={title} onChangeText={setTitle} maxLength={120} />
       <Field label="Açıklama" value={desc} onChangeText={setDesc} maxLength={1000} multiline />
+      <ConflictBanner visible={guard.stale} onReload={reload} />
       <Message text={error} />
       <View style={{ flexDirection: "row", gap: 8 }}>
         <View style={{ flex: 1 }}>

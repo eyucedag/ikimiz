@@ -1,23 +1,23 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, useWindowDimensions, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { Text, TextInput } from "@/components/Text";
-import { Body, colors, Screen, Title } from "@/components/ui";
+import { Body, colors, Screen, Title, useContentWidth } from "@/components/ui";
 import { CATEGORIES, matchesSearch, type Category } from "@/lib/categories";
 import { useAuth } from "@/providers/AuthProvider";
 
 /** Uygulamadaki bütün içerik alanları: aramalı, renkli dairesel ikonlu ızgara. */
 export default function KategorilerEkrani() {
-  const { width } = useWindowDimensions();
+  const contentWidth = useContentWidth(true);
   const { paired } = useAuth();
   const [query, setQuery] = useState("");
 
   // Telefonda 3 sütun, geniş ekranda daha fazla
-  const columns = width >= 900 ? 6 : width >= 600 ? 4 : 3;
+  const columns = contentWidth >= 850 ? 6 : contentWidth >= 550 ? 4 : 3;
   const gap = 12;
   const tileWidth =
-    (Math.min(width, 1100) - 48 - gap * (columns - 1)) / columns;
+    (contentWidth - gap * (columns - 1)) / columns;
   const list = CATEGORIES.filter((c) => matchesSearch(c, query));
 
   function ac(c: Category) {
@@ -27,7 +27,7 @@ export default function KategorilerEkrani() {
   }
 
   return (
-    <Screen>
+    <Screen wide>
       <Title>Kategoriler</Title>
       <TextInput
         value={query}

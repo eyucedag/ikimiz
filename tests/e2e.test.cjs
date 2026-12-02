@@ -632,6 +632,39 @@ test("11f. Dokümanlar, sesli anılar, gezdiğimiz yerler, adımlar", { timeout:
   assert.equal(ok(await store(can).list(`${cid}/dokumanlar`), "liste").length, 0, "silindi");
 });
 
+test("11g. Aynı anda düzenleme: eski form yeni kaydı ezmez", async () => {
+  // Uygulamadaki updateGuarded ile aynı sorgu: yalnızca updated_at değişmediyse güncelle
+  const guarded = (u, table, id, patch, since) => u.db.from(table).update(patch).eq("id", id).eq("updated_at", since).select("id, updated_at");
+
+  for (const [table, row, patchA, patchB] of [
+    ["notebook", { title: "Tatil", body: "ilk" }, { body: "Ece yazdı" }, { body: "Can yazdı" }],
+    ["events", { title: "Yemek", event_date: today() }, { title: "Yemek (Ece)" }, { title: "Yemek (Can)" }],
+    ["gifts", { name: "Kupa" }, { name: "Kupa (Ece)" }, { name: "Kupa (Can)" }],
+    ["facts", { title: "Numara", value: "38" }, { value: "38,5" }, { value: "39" }],
+  ]) {
+    const created = ok(await ece.db.from(table).insert(row).select("id, updated_at").single(), `${table} ekle`);
+    // İkisi de formu aynı sürümle açar
+    const since = created.updated_at;
+    const a = ok(await guarded(ece, table, created.id, patchA, since), `${table} Ece kaydeder`);
+    assert.equal(a.length, 1, `${table}: ilk kaydeden yazar`);
+    assert.notEqual(a[0].updated_at, since, `${table}: sürüm ilerler`);
+    const b = ok(await guarded(can, table, created.id, patchB, since), `${table} Can eski formla`);
+    assert.equal(b.length, 0, `${table}: eski form hiçbir şey yazmaz`);
+    const now = ok(await can.db.from(table).select("*").eq("id", created.id).single(), `${table} okur`);
+    for (const [k, v] of Object.entries(patchA)) assert.equal(now[k], v, `${table}: Ece'nin değişikliği korunur`);
+    // Güncel kaydı açınca devam edebilir
+    const c = ok(await guarded(can, table, created.id, patchB, now.updated_at), `${table} güncel formla`);
+    assert.equal(c.length, 1);
+    ok(await ece.db.from(table).delete().eq("id", created.id), `${table} temizle`);
+  }
+
+  // Görev: kutuyu işaretlemek açık başlık düzenlemesini bozmaz
+  const task = ok(await ece.db.from("tasks").insert({ title: "Fatura" }).select("id, updated_at").single(), "görev");
+  ok(await can.db.from("tasks").update({ done: true }).eq("id", task.id), "Can tamamlar");
+  assert.equal(ok(await guarded(ece, "tasks", task.id, { title: "Elektrik faturası" }, task.updated_at), "başlık").length, 1);
+  ok(await ece.db.from("tasks").delete().eq("id", task.id), "temizle");
+});
+
 test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", async () => {
   ok(await ece.db.rpc("leave_couple"), "bitir");
   assert.equal(ok(await ece.db.from("notes").select("id"), "Ece notlar").length, 0, "bitmiş çiftin verisi görünmemeli");
