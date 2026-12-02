@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Switch, View } from "react-native";
 
 import {
   Body,
@@ -20,6 +20,7 @@ import {
 import { rescheduleSpecialDays } from "@/lib/specialDays";
 import { errorMessage, supabase } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
+import { Text } from "@/components/Text";
 
 /** Hangi bildirimlerin geleceği ve sessiz saatler. Eşten gelen push'larda sunucu da bunlara uyar. */
 export default function BildirimAyarlari() {

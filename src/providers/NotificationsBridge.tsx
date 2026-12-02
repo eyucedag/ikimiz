@@ -24,10 +24,23 @@ import { rescheduleSpecialDays } from "@/lib/specialDays";
 import { useAuth } from "@/providers/AuthProvider";
 
 function routeFor(type: unknown) {
-  if (type === "event") return "/takvim" as const;
-  if (type === "task") return "/listeler" as const;
-  if (type === "ozel-gun" || type === "ozet") return "/" as const;
-  return "/biz" as const;
+  switch (type) {
+    case "event":
+      return "/takvim" as const;
+    case "task":
+    case "list":
+      return "/listeler" as const;
+    case "note":
+      return "/notlar" as const;
+    case "mood":
+      return "/ruh-halim" as const;
+    case "kiss":
+      return "/jestler" as const;
+    case "invite":
+      return "/ayarlar" as const;
+    default:
+      return "/" as const; // özel gün, haftalık özet, diğerleri
+  }
 }
 
 /**
@@ -183,6 +196,7 @@ export function NotificationsBridge() {
     };
     const offEvents = onTableChange("events", later);
     const offCouples = onTableChange("couples", later);
+    const offSpecials = onTableChange("special_days", later);
     // Eşin yaptığı değişiklikler (canlı senkron)
     const live = supabase
       .channel(`hatirlatma:${coupleId}`)
@@ -196,6 +210,11 @@ export function NotificationsBridge() {
         { event: "*", schema: "public", table: "couples" },
         later,
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "special_days" },
+        later,
+      )
       .subscribe();
     const sub = AppState.addEventListener(
       "change",
@@ -205,6 +224,7 @@ export function NotificationsBridge() {
       if (timer) clearTimeout(timer);
       offEvents();
       offCouples();
+      offSpecials();
       supabase.removeChannel(live);
       sub.remove();
     };

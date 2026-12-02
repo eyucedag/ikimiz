@@ -1,14 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 
 import { Body, Button, colors, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
@@ -23,6 +15,7 @@ import {
 import { deleteRows, insertRow, updateRow } from "@/lib/db";
 import type { List, ListItem } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
+import { Text, TextInput } from "@/components/Text";
 
 function confirm(
   title: string,

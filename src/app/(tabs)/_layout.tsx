@@ -1,11 +1,12 @@
 import { Tabs } from "expo-router/js-tabs";
-import { Text } from "react-native";
 
+import { Text } from "@/components/Text";
 import { colors } from "@/components/ui";
+import { useActivity } from "@/providers/ActivityProvider";
 
 function TabIcon({ emoji, focused }: { emoji: string; focused: boolean }) {
   return (
-    <Text style={{ fontSize: 22, opacity: focused ? 1 : 0.5 }}>{emoji}</Text>
+    <Text style={{ fontSize: 22, opacity: focused ? 1 : 0.45 }}>{emoji}</Text>
   );
 }
 
@@ -18,34 +19,49 @@ function icon(emoji: string) {
 }
 
 export default function TabsLayout() {
+  const { unread } = useActivity();
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.muted,
+        tabBarLabelStyle: { fontFamily: "Manrope_600SemiBold", fontSize: 11 },
+        tabBarStyle: {
+          backgroundColor: colors.card,
+          borderTopColor: colors.border,
+        },
         sceneStyle: { backgroundColor: colors.bg },
       }}
     >
       <Tabs.Screen
         name="index"
-        options={{ title: "Bugün", tabBarIcon: icon("☀️") }}
+        options={{ title: "Bugün", tabBarIcon: icon("🏡") }}
+      />
+      <Tabs.Screen
+        name="kategoriler"
+        options={{ title: "Kategoriler", tabBarIcon: icon("🧩") }}
       />
       <Tabs.Screen
         name="takvim"
         options={{ title: "Takvim", tabBarIcon: icon("📅") }}
       />
       <Tabs.Screen
-        name="listeler"
-        options={{ title: "Listeler", tabBarIcon: icon("✅") }}
+        name="bildirimler"
+        options={{
+          title: "Bildirimler",
+          tabBarIcon: icon("🔔"),
+          tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: colors.primary,
+            fontFamily: "Manrope_700Bold",
+            fontSize: 11,
+          },
+        }}
       />
       <Tabs.Screen
-        name="biz"
-        options={{ title: "Biz", tabBarIcon: icon("💞") }}
-      />
-      <Tabs.Screen
-        name="profil"
-        options={{ title: "Profil", tabBarIcon: icon("👤") }}
+        name="ayarlar"
+        options={{ title: "Ayarlar", tabBarIcon: icon("⚙️") }}
       />
     </Tabs>
   );

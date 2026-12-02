@@ -49,6 +49,17 @@ export async function insertRow(
   return done(table, error);
 }
 
+/** Varsa günceller, yoksa ekler (ör. günde tek ruh hâli). */
+export async function upsertRow(
+  table: string,
+  row: Record<string, unknown>,
+  onConflict: string,
+): Promise<Result> {
+  rememberLocal(row.id);
+  const { error } = await supabase.from(table).upsert(row, { onConflict });
+  return done(table, error);
+}
+
 export async function updateRow(
   table: string,
   id: string,

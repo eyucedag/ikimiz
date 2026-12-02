@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { colors } from "@/components/ui";
 import { moodInfo } from "@/lib/moods";
 import { supabase } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 type Summary = {
   kissesSent: number;

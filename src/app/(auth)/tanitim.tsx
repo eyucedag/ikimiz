@@ -4,7 +4,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   useWindowDimensions,
   View,
   type NativeScrollEvent,
@@ -14,6 +13,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { Button, colors } from "@/components/ui";
 import { markOnboardingSeen } from "@/lib/onboarding";
+import { Text } from "@/components/Text";
 
 const SLIDES = [
   {

@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import {
   Body,
@@ -13,6 +13,7 @@ import {
   Title,
 } from "@/components/ui";
 import { errorMessage, supabase } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 export default function KayitEkrani() {
   const [name, setName] = useState("");

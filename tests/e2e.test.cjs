@@ -45,7 +45,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 // Hata olsa bile test hesaplarını sil.
 after(async () => {
   for (const u of Object.values(users)) {
-    if (u.id) await u.db.rpc("delete_my_account").catch(() => {});
+    if (u.id) await Promise.resolve(u.db.rpc("delete_my_account")).catch(() => {});
     await u.db.removeAllChannels().catch(() => {});
   }
 });
@@ -73,29 +73,44 @@ test("2. Giriş: doğru parola açar, yanlış parola reddedilir", async () => {
   assert.equal(right.error, null);
 });
 
-test("3. Eşleşme: davet kodu, hatalı kod, kodla eşleşme", async () => {
-  const invite = ok(await ece.db.rpc("create_invite"), "davet");
-  assert.match(invite.code, /^[A-Z2-9]{6}$/);
+test("3. Eşleşme: önizleme, ret, iptal, süresi geçen kod, kabul", async () => {
+  const first = ok(await ece.db.rpc("create_invite"), "davet");
+  assert.match(first.code, /^[A-Z2-9]{6}$/);
+  assert.equal(ok(await yabanci.db.from("invites").select("*"), "davet listesi").length, 0, "başkasının davet kodu görünmemeli");
+
+  // Sebepler anlaşılır olmalı
+  assert.match(ok(await ece.db.rpc("preview_invite", { invite_code: first.code }), "kendi").error, /kendi davet kodun/i);
+  assert.match(ok(await can.db.rpc("preview_invite", { invite_code: "ZZZZZ2" }), "yok").error, /bulunamadı/i);
+
+  // Yabancı önizler ve reddeder → Ece'ye bildirim; kod artık "reddedilmiş"
+  const preview = ok(await yabanci.db.rpc("preview_invite", { invite_code: first.code.toLowerCase() }), "önizleme");
+  assert.equal(preview.inviter_name, ece.name);
+  assert.equal(ok(await yabanci.db.rpc("reject_invite", { invite_code: first.code }), "ret").ok, true);
+  assert.match(ok(await can.db.rpc("preview_invite", { invite_code: first.code }), "reddedilmiş").error, /reddedilmiş/i);
+  const rejectNote = ok(await ece.db.from("activity").select("title").eq("type", "invite"), "Ece bildirimleri");
+  assert.ok(rejectNote.some((a) => /reddetti/.test(a.title)));
+
+  // Yeni kod oluşturunca eskisi iptal sayılır; bekleyen davet iptal edilebilir
+  const second = ok(await ece.db.rpc("create_invite"), "ikinci davet");
+  const third = ok(await ece.db.rpc("create_invite"), "üçüncü davet");
+  assert.match(ok(await can.db.rpc("preview_invite", { invite_code: second.code }), "eski").error, /iptal edilmiş/i);
+  ok(await ece.db.rpc("cancel_invite"), "iptal");
+  assert.match(ok(await can.db.rpc("join_with_code", { invite_code: third.code }), "iptal edilen").error, /iptal edilmiş/i);
+
+  // Kabul: ortak alan açılır, Ece'ye "kabul etti" bildirimi
+  const invite = ok(await ece.db.rpc("create_invite"), "son davet");
   state.code = invite.code;
-
-  const seen = ok(await yabanci.db.from("invites").select("*"), "davet listesi");
-  assert.equal(seen.length, 0, "başkasının davet kodu görünmemeli");
-
-  const own = ok(await ece.db.rpc("join_with_code", { invite_code: invite.code }), "kendi kodu");
-  assert.match(own.error, /kendi davet kodunu/i);
-
-  const bad = ok(await can.db.rpc("join_with_code", { invite_code: "ZZZZZ2" }), "hatalı kod");
-  assert.match(bad.error, /geçersiz/i);
-
-  const joined = ok(await can.db.rpc("join_with_code", { invite_code: invite.code.toLowerCase() }), "eşleşme");
+  const joined = ok(await can.db.rpc("join_with_code", { invite_code: invite.code }), "eşleşme");
   assert.ok(joined.couple_id);
   state.coupleId = joined.couple_id;
+  const accepted = ok(await ece.db.from("activity").select("title").eq("type", "invite"), "Ece bildirimleri");
+  assert.ok(accepted.some((a) => /kabul etti/.test(a.title)));
+  assert.match(ok(await yabanci.db.rpc("preview_invite", { invite_code: invite.code }), "kullanılmış").error, /kullanılmış/i);
 
   const eceSees = ok(await ece.db.from("profiles").select("display_name, couple_id"), "Ece profiller");
   assert.equal(eceSees.length, 2, "Ece kendini ve eşini görmeli");
   assert.ok(eceSees.every((p) => p.couple_id === state.coupleId));
-  const yabanciSees = ok(await yabanci.db.from("profiles").select("id"), "Yabancı profiller");
-  assert.equal(yabanciSees.length, 1, "Yabancı yalnızca kendini görmeli");
+  assert.equal(ok(await yabanci.db.from("profiles").select("id"), "Yabancı profiller").length, 1);
 
   const status = ok(await ece.db.rpc("my_couple_status"), "durum");
   assert.equal(status.ended_at, null);
@@ -172,22 +187,71 @@ test("6. Canlı senkron: Ece not bırakınca Can anında görür", async () => {
   await can.db.removeChannel(state.channel);
 });
 
-test("7. Biz: ruh hâli, öpücük ve notlarda kurallar", async () => {
-  const badMood = await ece.db.from("moods").insert({ mood: "kizgin" });
-  assert.ok(badMood.error, "listede olmayan ruh hâli reddedilmeli");
-  ok(await ece.db.from("moods").insert({ mood: "ozledim", note: "Toplantılar bitmedi" }), "ruh hâli");
-  ok(await can.db.from("kisses").insert({}), "öpücük");
+test("7. Ruh Halim, öpücük ve notlarda kurallar", async () => {
+  assert.ok((await ece.db.from("moods").insert({ mood: "ozledim" })).error, "listede olmayan duygu reddedilmeli");
+  const day = today();
+  const up = (mood, note) =>
+    ece.db.from("moods").upsert({ user_id: ece.id, mood_date: day, mood, note, updated_at: new Date().toISOString() }, { onConflict: "user_id,mood_date" });
+  ok(await up("yorgun", "Toplantılar bitmedi"), "ruh hâli");
+  ok(await up("enerjik", null), "gün içinde değiştir");
+  const todays = ok(await can.db.from("moods").select("mood, note").eq("user_id", ece.id).eq("mood_date", day), "Can görür");
+  assert.equal(todays.length, 1, "aynı güne ikinci kayıt açılmamalı");
+  assert.equal(todays[0].mood, "enerjik");
+  assert.ok((await ece.db.from("moods").insert({ mood: "iyi", mood_date: day })).error, "aynı gün ikinci kayıt reddedilmeli");
+  assert.ok((await up("iyi", "x".repeat(281))).error, "280 karakter sınırı");
+  assert.ok((await can.db.from("moods").update({ mood: "kizgin" }).eq("user_id", ece.id).select()).data?.length === 0, "başkasının ruh hâli değiştirilemez");
 
-  const fake = await can.db.from("notes").insert({ body: "sahte", author_id: ece.id });
-  assert.ok(fake.error, "başkası adına not yazılamamalı");
+  ok(await can.db.from("kisses").insert({}), "öpücük");
+  assert.ok((await can.db.from("notes").insert({ body: "sahte", author_id: ece.id })).error, "başkası adına not yazılamamalı");
 
   const eceNote = ok(await can.db.from("notes").select("id").eq("author_id", ece.id).single(), "Ece'nin notu");
   ok(await can.db.from("notes").delete().eq("id", eceNote.id), "Can, Ece'nin notunu silmeyi dener");
-  const still = ok(await ece.db.from("notes").select("id").eq("id", eceNote.id), "kontrol");
-  assert.equal(still.length, 1, "başkasının notu silinememeli");
+  assert.equal(ok(await ece.db.from("notes").select("id").eq("id", eceNote.id), "kontrol").length, 1, "başkasının notu silinememeli");
+  assert.ok((await yabanci.db.from("kisses").insert({})).error, "eşi olmayan öpücük gönderememeli");
+});
 
-  const strangerKiss = await yabanci.db.from("kisses").insert({});
-  assert.ok(strangerKiss.error, "eşi olmayan öpücük gönderememeli");
+test("7b. Partnerinden Not, Özel Günler, uygulama içi bildirimler, konum", async () => {
+  // Not: 140 karakter, emoji, arka plan, okundu bilgisi
+  assert.ok((await ece.db.from("notes").insert({ body: "x".repeat(141) })).error, "140 karakter sınırı");
+  assert.ok((await ece.db.from("notes").insert({ body: "a", background: "mor" })).error, "bilinmeyen arka plan");
+  const noteId = crypto.randomUUID();
+  ok(await ece.db.from("notes").insert({ id: noteId, body: "Eve gelirken kahve alacağım, seni düşündüm", emoji: "☕", background: "krem" }), "not");
+  ok(await ece.db.rpc("mark_note_read", { note_id: noteId }), "gönderen kendi notunu okundu yapamaz");
+  assert.equal(ok(await ece.db.from("notes").select("read_at").eq("id", noteId).single(), "okuma").read_at, null);
+  ok(await can.db.rpc("mark_note_read", { note_id: noteId }), "alıcı açar");
+  assert.ok(ok(await ece.db.from("notes").select("read_at").eq("id", noteId).single(), "okundu").read_at);
+
+  // Özel günler
+  ok(await can.db.from("special_days").insert({ title: "Annemin doğum günü", day: "1960-12-06", kind: "birthday" }), "özel gün");
+  assert.ok((await can.db.from("special_days").insert({ title: "x", day: "2026-01-01", kind: "bayram" })).error, "bilinmeyen tür");
+  assert.equal(ok(await ece.db.from("special_days").select("id"), "Ece görür").length, 1);
+  assert.equal(ok(await yabanci.db.from("special_days").select("id"), "Yabancı").length, 0);
+
+  // Etkinlik konumu
+  const ev = crypto.randomUUID();
+  ok(await ece.db.from("events").insert({ id: ev, title: "Birlikte kahve", event_date: today(), start_time: "19:30", location: "Kadıköy" }), "konumlu plan");
+  assert.equal(ok(await can.db.from("events").select("location").eq("id", ev).single(), "konum").location, "Kadıköy");
+  ok(await can.db.from("events").update({ title: "Birlikte kahve ☕" }).eq("id", ev), "plan güncelle");
+  ok(await ece.db.from("events").delete().eq("id", ev), "temizlik");
+
+  // Uygulama içi bildirimler: Can, Ece'nin işlemlerini görür; Ece kendi işlemini görmez
+  const canActs = ok(await can.db.from("activity").select("id, type, title, data, read_at").order("created_at"), "Can bildirimleri");
+  const types = canActs.map((a) => a.type);
+  for (const t of ["note", "mood", "event"]) assert.ok(types.includes(t), `Can'a ${t} bildirimi`);
+  const noteAct = canActs.find((a) => a.type === "note" && a.data.id === noteId);
+  assert.ok(noteAct, "not bildirimi notun kimliğini taşımalı");
+  const eceActs = ok(await ece.db.from("activity").select("type, title"), "Ece bildirimleri");
+  assert.ok(eceActs.some((a) => a.type === "kiss"), "Ece, Can'ın öpücüğünü görür");
+  assert.ok(eceActs.some((a) => /planı güncelledi/.test(a.title)), "Ece, Can'ın plan güncellemesini görür");
+  assert.ok(!eceActs.some((a) => a.type === "note"), "kendi notu kendisine bildirilmemeli");
+  assert.equal(ok(await yabanci.db.from("activity").select("id").neq("type", "invite"), "Yabancı").length, 0);
+
+  // Okundu işaretleme yalnızca kendi bildirimlerinde
+  ok(await can.db.rpc("mark_activity_read", { ids: [noteAct.id] }), "tek okundu");
+  ok(await ece.db.rpc("mark_activity_read", { ids: null }), "Ece tümünü okundu sayar");
+  const after = ok(await can.db.from("activity").select("id, read_at"), "Can kontrol");
+  assert.ok(after.find((a) => a.id === noteAct.id).read_at);
+  assert.ok(after.some((a) => !a.read_at), "Ece'nin 'tümü' işlemi Can'ı etkilememeli");
 });
 
 test("8. Bildirim jetonu: kaydedilir ama kimse doğrudan okuyamaz", async () => {
@@ -239,8 +303,9 @@ test("11. Verilerimi indir: tüm ortak veri dosyada", async () => {
   assert.equal(data.es, can.name);
   assert.equal(data.cift.birliktelik_tarihi, "2021-02-14");
   assert.equal(data.etkinlikler.length, 1);
-  assert.equal(data.notlar.length, 1);
+  assert.equal(data.notlar.length, 2);
   assert.equal(data.ruh_halleri.length, 1);
+  assert.equal(data.ozel_gunler.length, 1);
   assert.equal(data.opucukler.aldigim, 1);
   assert.equal(data.anilar.length, 1);
 });

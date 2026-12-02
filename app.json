@@ -39,7 +39,8 @@
         }
       ],
       "expo-sharing",
-      "expo-localization"
+      "expo-localization",
+      "expo-font"
     ],
     "scheme": "ikimiz",
     "owner": "eyucedag",

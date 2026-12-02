@@ -86,6 +86,7 @@ export type CalendarEvent = {
   event_date: string;
   start_time: string | null;
   end_time: string | null;
+  location: string | null;
   repeat: "none" | "daily" | "weekly" | "monthly" | "yearly";
   countdown: boolean;
   reminder_minutes: 15 | 60 | 1440 | null;
@@ -120,6 +121,9 @@ export type Note = {
   couple_id: string;
   author_id: string;
   body: string;
+  emoji: string | null;
+  background: string | null;
+  read_at: string | null;
   created_at: string;
 };
 export type Mood = {
@@ -128,6 +132,8 @@ export type Mood = {
   user_id: string;
   mood: string;
   note: string | null;
+  mood_date: string;
+  updated_at: string;
   created_at: string;
 };
 export type Kiss = {

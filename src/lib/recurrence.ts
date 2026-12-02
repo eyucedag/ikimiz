@@ -18,7 +18,7 @@ export function repeatLabel(r: string): string {
 /**
  * Etkinlik verilen günde gerçekleşiyor mu?
  * Aylık: başlangıç gününün ay içindeki günü (o gün olmayan aylar atlanır, ör. 31'i).
- * Yıllık: aynı ay ve gün (29 Şubat yalnızca artık yıllarda).
+ * Yıllık: aynı ay ve gün; 29 Şubat, artık olmayan yıllarda 28 Şubat'ta.
  */
 export function occursOn(
   event: Pick<CalendarEvent, "event_date" | "repeat">,
@@ -36,12 +36,24 @@ export function occursOn(
     case "monthly":
       return start.getDate() === day.getDate();
     case "yearly":
+      if (
+        start.getMonth() === 1 &&
+        start.getDate() === 29 &&
+        !isLeapYear(day.getFullYear())
+      ) {
+        // 29 Şubat, şubatın 28 gün çektiği yıllarda 28 Şubat'ta görünür.
+        return day.getMonth() === 1 && day.getDate() === 28;
+      }
       return (
         start.getDate() === day.getDate() && start.getMonth() === day.getMonth()
       );
     default:
       return false;
   }
+}
+
+export function isLeapYear(y: number): boolean {
+  return (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 }
 
 /** [from, to] aralığındaki her gün için o güne düşen etkinlikler. */
@@ -66,7 +78,7 @@ export function nextOccurrence(
   if (event.repeat === "none")
     return event.event_date >= fromIso ? event.event_date : null;
   if (event.event_date >= fromIso) return event.event_date;
-  // En uzun döngü yıllık; 29 Şubat için 8 yıla kadar bakmak yeterli.
+  // En uzun döngü yıllık (artı payı).
   const limit = toISODate(
     new Date(fromISODate(fromIso).getFullYear() + 8, 11, 31),
   );

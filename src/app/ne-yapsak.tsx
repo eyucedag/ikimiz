@@ -7,8 +7,6 @@ import {
   Platform,
   Pressable,
   StyleSheet,
-  Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from "react-native";
@@ -19,6 +17,7 @@ import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { deleteRows, insertRow } from "@/lib/db";
 import type { Idea } from "@/lib/supabase";
 import { spinTarget } from "@/lib/wheel";
+import { Text, TextInput } from "@/components/Text";
 
 const STARTER_IDEAS: { emoji: string; text: string }[] = [
   { emoji: "🎬", text: "Film gecesi" },
@@ -50,12 +49,12 @@ const EMOJIS = [
   "📚",
 ];
 const SEGMENT_COLORS = [
-  "#D94F70",
-  "#F2A7B8",
-  "#B8405E",
-  "#F7C6D2",
-  "#E9789A",
-  "#FBE1E8",
+  "#0E6B6B",
+  "#9FD3CF",
+  "#2F6FDB",
+  "#C9DCF7",
+  "#5B2A86",
+  "#D9C8EC",
 ];
 const MAX_SEGMENTS = 12;
 
@@ -225,7 +224,7 @@ export default function NeYapsakEkrani() {
                           y={r * 0.42}
                           fontSize={11}
                           fontWeight="600"
-                          fill="#2B2024"
+                          fill={colors.text}
                           textAnchor="middle"
                         >
                           {shortText(idea.text)}
@@ -345,7 +344,7 @@ const styles = StyleSheet.create({
   emojiChipOn: {
     borderColor: colors.primary,
     borderWidth: 2,
-    backgroundColor: "#FCE8ED",
+    backgroundColor: colors.primarySoft,
   },
   addRow: { flexDirection: "row", gap: 8 },
   input: {

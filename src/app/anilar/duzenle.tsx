@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Switch, Text, View } from "react-native";
+import { StyleSheet, Switch, View } from "react-native";
 
 import { Photo } from "@/components/Photo";
 import { Body, Button, colors, Field, Message, Screen } from "@/components/ui";
@@ -15,6 +15,7 @@ import {
 } from "@/lib/photos";
 import type { Memory } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
+import { Text } from "@/components/Text";
 
 export default function AniDuzenleEkrani() {
   const { id, milestone, title } = useLocalSearchParams<{

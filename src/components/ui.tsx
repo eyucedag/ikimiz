@@ -6,20 +6,21 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
   type TextInputProps,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { Text, TextInput } from "@/components/Text";
 
+/** "Ortak Yuva" teması: serin gri zemin, koyu lacivert metin, petrol yeşili vurgu. */
 export const colors = {
-  bg: "#FFF8F5",
+  bg: "#F2F4F7",
   card: "#FFFFFF",
-  text: "#2B2024",
-  muted: "#7A6A70",
-  border: "#EADDE0",
-  primary: "#D94F70",
+  text: "#14213D",
+  muted: "#5C667A",
+  border: "#DCE2EA",
+  primary: "#0E6B6B",
+  primarySoft: "#E2F0EF",
   primaryText: "#FFFFFF",
   danger: "#B3261E",
   success: "#2E7D4F",

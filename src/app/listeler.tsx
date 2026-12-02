@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import {
   Body,
@@ -10,22 +10,30 @@ import {
   Field,
   Message,
   Screen,
-  Title,
 } from "@/components/ui";
+import { RequirePartner } from "@/components/RequirePartner";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { insertRow, newId } from "@/lib/db";
 import { type List, type ListItem } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 const EMOJIS = ["🛒", "🏠", "✈️", "🎬", "🎁", "🍽️", "💡", "📝"];
 
 export default function ListelerEkrani() {
+  return (
+    <RequirePartner title="Listeler" icon="🛒">
+      <Listeler />
+    </RequirePartner>
+  );
+}
+
+function Listeler() {
   const { rows: lists, error: listsError } = useCoupleTable<List>("lists", {
     orderBy: "created_at",
   });
-  // Sayım için yalnızca açık maddeler
+  // İlerleme (tamamlanan / toplam) için maddeler
   const { rows: items } = useCoupleTable<ListItem>("list_items", {
     orderBy: "created_at",
-    match: { done: "false" },
   });
 
   const [adding, setAdding] = useState(false);
@@ -33,10 +41,14 @@ export default function ListelerEkrani() {
   const [emoji, setEmoji] = useState(EMOJIS[0]);
   const [error, setError] = useState<string | null>(null);
 
-  const openCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const i of items)
-      if (!i.done) m.set(i.list_id, (m.get(i.list_id) ?? 0) + 1);
+  const progress = useMemo(() => {
+    const m = new Map<string, { done: number; total: number }>();
+    for (const i of items) {
+      const p = m.get(i.list_id) ?? { done: 0, total: 0 };
+      p.total++;
+      if (i.done) p.done++;
+      m.set(i.list_id, p);
+    }
     return m;
   }, [items]);
 
@@ -57,7 +69,6 @@ export default function ListelerEkrani() {
 
   return (
     <Screen>
-      <Title>Listeler</Title>
       <Message text={listsError} />
 
       {lists.length === 0 && !adding ? (
@@ -69,7 +80,8 @@ export default function ListelerEkrani() {
 
       <View style={{ gap: 8 }}>
         {lists.map((l) => {
-          const open = openCounts.get(l.id) ?? 0;
+          const p = progress.get(l.id) ?? { done: 0, total: 0 };
+          const complete = p.total > 0 && p.done === p.total;
           return (
             <Pressable
               key={l.id}
@@ -84,9 +96,14 @@ export default function ListelerEkrani() {
                 {l.title}
               </Text>
               <Text
-                style={[styles.count, open === 0 && { color: colors.muted }]}
+                style={[styles.count, complete && { color: colors.muted }]}
+                accessibilityLabel={`${p.total} maddeden ${p.done} tamamlandı`}
               >
-                {open === 0 ? "Tamam ✓" : `${open} madde`}
+                {p.total === 0
+                  ? "Boş"
+                  : complete
+                    ? `${p.done}/${p.total} ✓`
+                    : `${p.done}/${p.total}`}
               </Text>
             </Pressable>
           );
@@ -159,6 +176,6 @@ const styles = StyleSheet.create({
   emojiChipOn: {
     borderColor: colors.primary,
     borderWidth: 2,
-    backgroundColor: "#FCE8ED",
+    backgroundColor: colors.primarySoft,
   },
 });

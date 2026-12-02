@@ -6,7 +6,6 @@ import {
   Pressable,
   StyleSheet,
   Switch,
-  Text,
   View,
 } from "react-native";
 
@@ -22,6 +21,7 @@ import {
 import { deleteRows, insertRow, updateRow } from "@/lib/db";
 import { REPEAT_OPTIONS, type Repeat } from "@/lib/recurrence";
 import type { CalendarEvent } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 const REMINDER_OPTIONS: { value: 15 | 60 | 1440 | null; label: string }[] = [
   { value: null, label: "Yok" },
@@ -84,6 +84,7 @@ function EventForm({
   const [start, setStart] = useState(formatTime(initial?.start_time ?? null));
   const [end, setEnd] = useState(formatTime(initial?.end_time ?? null));
   const [note, setNote] = useState(initial?.note ?? "");
+  const [location, setLocation] = useState(initial?.location ?? "");
   const [repeat, setRepeat] = useState<Repeat>(initial?.repeat ?? "none");
   const [countdown, setCountdown] = useState(initial?.countdown ?? false);
   const [reminderMinutes, setReminderMinutes] = useState<15 | 60 | 1440 | null>(
@@ -114,6 +115,7 @@ function EventForm({
       start_time: startTime,
       end_time: endTime,
       note: note.trim() || null,
+      location: location.trim() || null,
       repeat,
       countdown,
       reminder_minutes: reminderMinutes,
@@ -192,6 +194,14 @@ function EventForm({
           />
         </View>
       </View>
+
+      <Field
+        label="Konum (isteğe bağlı)"
+        value={location}
+        onChangeText={setLocation}
+        placeholder="Kadıköy"
+        maxLength={120}
+      />
 
       <View style={{ gap: 6 }}>
         <Text style={styles.label}>Tekrar</Text>
@@ -272,7 +282,7 @@ function EventForm({
       </View>
 
       <Field
-        label="Not"
+        label="Açıklama"
         value={note}
         onChangeText={setNote}
         multiline

@@ -1,10 +1,11 @@
 import { router } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { colors } from "@/components/ui";
 import { formatTime } from "@/lib/dates";
 import { repeatLabel } from "@/lib/recurrence";
 import type { CalendarEvent } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 export function EventRow({ event }: { event: CalendarEvent }) {
   const time = event.start_time
@@ -31,6 +32,11 @@ export function EventRow({ event }: { event: CalendarEvent }) {
             </Text>
           ) : null}
         </Text>
+        {event.location ? (
+          <Text style={styles.note} numberOfLines={1}>
+            📍 {event.location}
+          </Text>
+        ) : null}
         {event.note ? (
           <Text style={styles.note} numberOfLines={1}>
             {event.note}

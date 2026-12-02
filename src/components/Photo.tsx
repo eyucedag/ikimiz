@@ -1,8 +1,9 @@
 import { Image, type ImageStyle } from "expo-image";
-import { StyleSheet, Text, View, type StyleProp } from "react-native";
+import { StyleSheet, View, type StyleProp } from "react-native";
 
 import { colors } from "@/components/ui";
 import { usePhotoSource } from "@/lib/photos";
+import { Text } from "@/components/Text";
 
 /** Özel depodaki bir fotoğrafı gösterir (önbellekli; çevrimdışı da görünür). */
 export function Photo({
@@ -60,7 +61,7 @@ export function Avatar({
 const styles = StyleSheet.create({
   base: { backgroundColor: colors.border },
   initial: {
-    backgroundColor: "#FCE8ED",
+    backgroundColor: colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },

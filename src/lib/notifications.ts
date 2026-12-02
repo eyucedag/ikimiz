@@ -31,7 +31,7 @@ async function ensurePermission(): Promise<boolean> {
       // eslint-disable-next-line import/namespace -- 'export *' zincirinden geliyor, tsc doğruluyor
       importance: Notifications.AndroidImportance.HIGH,
       vibrationPattern: [0, 200, 120, 200],
-      lightColor: "#D94F70",
+      lightColor: "#0E6B6B",
     });
   }
   const current = await Notifications.getPermissionsAsync();

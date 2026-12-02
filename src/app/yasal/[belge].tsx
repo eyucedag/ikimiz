@@ -1,8 +1,9 @@
 import { Stack, useLocalSearchParams } from "expo-router";
-import { StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 
 import { Body, colors, Screen } from "@/components/ui";
 import { AYDINLATMA, GIZLILIK, LEGAL_UPDATED } from "@/lib/legal";
+import { Text } from "@/components/Text";
 
 const DOCS = {
   aydinlatma: { title: "KVKK Aydınlatma Metni", sections: AYDINLATMA },

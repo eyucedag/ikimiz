@@ -4,7 +4,13 @@
  */
 
 /** Çarkın, seçilen dilimin (ortası + kayma) üste gelecek şekilde döneceği yeni toplam açı. */
-export function spinTarget(current: number, index: number, n: number, jitter = 0, turns = 5): number {
+export function spinTarget(
+  current: number,
+  index: number,
+  n: number,
+  jitter = 0,
+  turns = 5,
+): number {
   const s = 360 / n;
   const targetMod = (((360 - (index * s + s / 2) + jitter) % 360) + 360) % 360;
   const currentMod = ((current % 360) + 360) % 360;
@@ -14,6 +20,6 @@ export function spinTarget(current: number, index: number, n: number, jitter = 0
 /** Verilen toplam açıda üstteki işaretçinin gösterdiği dilim. */
 export function segmentAtPointer(rotation: number, n: number): number {
   const s = 360 / n;
-  const under = (((-rotation % 360) + 360) % 360);
+  const under = ((-rotation % 360) + 360) % 360;
   return Math.floor(under / s) % n;
 }

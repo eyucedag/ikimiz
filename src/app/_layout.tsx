@@ -1,12 +1,24 @@
-import { Stack } from "expo-router";
+import {
+  Manrope_400Regular,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+  useFonts,
+} from "@expo-google-fonts/manrope";
+import { SplashScreen, Stack } from "expo-router";
+import { useEffect } from "react";
 import { StatusBar } from "expo-status-bar";
-import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { colors } from "@/components/ui";
 import { isSupabaseConfigured } from "@/lib/supabase";
 import { AuthProvider, useAuth } from "@/providers/AuthProvider";
 import { NotificationsBridge } from "@/providers/NotificationsBridge";
+import { ActivityProvider } from "@/providers/ActivityProvider";
+import { KissOverlay } from "@/components/KissOverlay";
+import { Text } from "@/components/Text";
 
 const pushedHeader = {
   headerShown: true,
@@ -14,6 +26,7 @@ const pushedHeader = {
   headerBackButtonDisplayMode: "minimal" as const,
   headerShadowVisible: false,
   headerStyle: { backgroundColor: colors.bg },
+  headerTitleStyle: { fontFamily: "Manrope_700Bold", color: colors.text },
 };
 
 function RootNavigator() {
@@ -47,6 +60,11 @@ function RootNavigator() {
   }
 
   const signedIn = Boolean(session);
+  const modal = {
+    presentation: "modal" as const,
+    headerShown: true,
+    headerTintColor: colors.primary,
+  };
 
   return (
     <>
@@ -55,6 +73,7 @@ function RootNavigator() {
         screenOptions={{
           headerShown: false,
           contentStyle: { backgroundColor: colors.bg },
+          headerTitleStyle: { fontFamily: "Manrope_700Bold" },
         }}
       >
         {/* Yasal metinler: herkese açık */}
@@ -69,37 +88,56 @@ function RootNavigator() {
           <Stack.Screen name="(auth)" />
         </Stack.Protected>
 
-        {/* Oturum var ama eş yok → eşleşme */}
-        <Stack.Protected guard={signedIn && !paired}>
-          <Stack.Screen name="eslestir" />
-        </Stack.Protected>
-
-        {/* Eşleşmiş → uygulama */}
-        <Stack.Protected guard={signedIn && paired}>
+        {/* Oturum var → uygulama. Ortak alan gerektiren ekranlar eşleşmemişse "önce eşleş" gösterir. */}
+        <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen
+            name="eslestir"
+            options={{ ...pushedHeader, title: "Partnerle eşleş" }}
+          />
+          <Stack.Screen
             name="etkinlik"
-            options={{
-              presentation: "modal",
-              headerShown: true,
-              title: "Etkinlik",
-              headerTintColor: colors.primary,
-            }}
+            options={{ ...modal, title: "Etkinlik" }}
+          />
+          <Stack.Screen
+            name="listeler"
+            options={{ ...pushedHeader, title: "🛒 Listeler" }}
           />
           <Stack.Screen
             name="liste/[id]"
-            options={{
-              headerShown: true,
-              title: "",
-              headerTintColor: colors.primary,
-              headerBackButtonDisplayMode: "minimal",
-              headerShadowVisible: false,
-              headerStyle: { backgroundColor: colors.bg },
-            }}
+            options={{ ...pushedHeader, title: "" }}
+          />
+          <Stack.Screen
+            name="ozel-gunler/index"
+            options={{ ...pushedHeader, title: "🎂 Özel Günler" }}
+          />
+          <Stack.Screen
+            name="ozel-gunler/duzenle"
+            options={{ ...modal, title: "Özel gün" }}
+          />
+          <Stack.Screen
+            name="ruh-halim"
+            options={{ ...pushedHeader, title: "🙂 Ruh Halim" }}
+          />
+          <Stack.Screen
+            name="notlar/index"
+            options={{ ...pushedHeader, title: "💌 Partnerinden Not" }}
+          />
+          <Stack.Screen
+            name="notlar/[id]"
+            options={{ ...modal, title: "Not" }}
+          />
+          <Stack.Screen
+            name="notlar/yeni"
+            options={{ ...modal, title: "Not bırak" }}
+          />
+          <Stack.Screen
+            name="jestler"
+            options={{ ...pushedHeader, title: "💋 Jestler" }}
           />
           <Stack.Screen
             name="anilar/index"
-            options={{ ...pushedHeader, title: "📸 Anılarımız" }}
+            options={{ ...pushedHeader, title: "🖼️ Galeri" }}
           />
           <Stack.Screen
             name="anilar/[id]"
@@ -107,12 +145,7 @@ function RootNavigator() {
           />
           <Stack.Screen
             name="anilar/duzenle"
-            options={{
-              presentation: "modal",
-              headerShown: true,
-              title: "Anı",
-              headerTintColor: colors.primary,
-            }}
+            options={{ ...modal, title: "Anı" }}
           />
           <Stack.Screen
             name="ilklerimiz"
@@ -123,22 +156,41 @@ function RootNavigator() {
             options={{ ...pushedHeader, title: "🎡 Ne yapsak?" }}
           />
           <Stack.Screen
-            name="bildirimler"
+            name="bildirim-ayarlari"
             options={{ ...pushedHeader, title: "Bildirim ayarları" }}
           />
         </Stack.Protected>
       </Stack>
+      {signedIn && <KissOverlay />}
     </>
   );
 }
 
+// Yazı tipleri yüklenene kadar açılış ekranı kalsın.
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
 export default function RootLayout() {
+  const [fontsLoaded, fontError] = useFonts({
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
+  });
+  const ready = fontsLoaded || Boolean(fontError);
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+  if (!ready) return null;
+
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
       {isSupabaseConfigured ? (
         <AuthProvider>
-          <RootNavigator />
+          <ActivityProvider>
+            <RootNavigator />
+          </ActivityProvider>
         </AuthProvider>
       ) : (
         <View style={styles.center}>

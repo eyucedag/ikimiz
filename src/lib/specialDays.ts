@@ -35,9 +35,28 @@ export async function rescheduleSpecialDays() {
       .maybeSingle(),
   ]);
   const prefs = (me?.notification_prefs ?? {}) as Prefs;
+  // Özel günler (doğum günü, yıl dönümü, diğer) de geri sayımlı plan gibi hatırlatılır
+  const { data: specials } = await supabase
+    .from("special_days")
+    .select("id, title, day, kind");
+  const specialEvents: ReminderEvent[] = (
+    (specials ?? []) as {
+      id: string;
+      title: string;
+      day: string;
+      kind: string;
+    }[]
+  ).map((d) => ({
+    id: `ozel-${d.id}`,
+    title: d.title,
+    event_date: d.day,
+    repeat: d.kind === "other" ? "none" : "yearly",
+    countdown: true,
+    start_time: null,
+  }));
   const reminders = computeReminders(
     (couple as Couple | null)?.anniversary ?? null,
-    (events ?? []) as ReminderEvent[],
+    [...((events ?? []) as ReminderEvent[]), ...specialEvents],
     new Date(),
     { special: isOn(prefs, "special"), reminder: isOn(prefs, "reminder") },
   );

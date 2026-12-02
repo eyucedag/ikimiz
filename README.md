@@ -4,7 +4,7 @@ Bir çiftin günlük hayatını birlikte düzenleyip anılarını biriktirdiği 
 
 ## Kurulum
 
-1. **Supabase projesi** oluştur → SQL Editor'da `supabase/migrations/` içindeki dosyaları numara sırasıyla (0001 … 0008 (sırayla)) çalıştır.
+1. **Supabase projesi** oluştur → SQL Editor'da `supabase/migrations/` içindeki dosyaları numara sırasıyla (0001 … 0009 (sırayla)) çalıştır.
 2. Supabase → Authentication → URL Configuration: *Site URL* olarak `ikimiz://` ekle (doğrulama ve parola sıfırlama bağlantıları için).
 3. `.env.example` dosyasını `.env` olarak kopyala ve Project Settings → API'deki URL ile *anon public* anahtarı gir.
 4. `npm install` ve `npx expo start` → telefonda Expo Go ile QR kodu okut.
@@ -25,18 +25,15 @@ Bir vekil sunucu (proxy) arkasındaysanız `NODE_USE_ENV_PROXY=1 npm run test:e2
 
 ## Yapı
 
+Ürün dokümanı: `docs/uygulama-dokumani.md`. Telefonda deneme listesi: `docs/deneme-listesi.md`.
+
 ```
-src/app/            Expo Router ekranları
-  _layout.tsx       oturum/eşleşme durumuna göre korumalı yönlendirme
-  (auth)/           giriş, kayıt, parolamı unuttum
-  eslestir.tsx      davet kodu oluşturma / kodla eşleşme
-  (tabs)/           Bugün · Takvim · Listeler · Biz · Profil
-  etkinlik.tsx      etkinlik ekle/düzenle (modal)
-  liste/[id].tsx    liste detayı: madde ekle, işaretle, tamamlananları temizle
-src/hooks/          useCoupleTable: çiftin verisini yükler ve canlı tutar
-src/lib/db.ts       ekle/güncelle/sil yardımcıları
-src/lib/recurrence.ts tekrarlayan etkinlik ve geri sayım hesapları
-src/lib/supabase.ts istemci + Türkçe hata mesajları
-src/providers/      oturum, profil ve eş bilgisi (canlı güncellenir)
-supabase/migrations SQL şeması, RLS politikaları, eşleşme fonksiyonları
+src/app/(tabs)/        Bugün · Kategoriler · Takvim · Bildirimler · Ayarlar
+src/app/               kategori ekranları (listeler, ozel-gunler, ruh-halim, notlar, anilar,
+                       jestler, ne-yapsak, ilklerimiz), eslestir, etkinlik, bildirim-ayarlari
+src/components/        ui (tema), Text (Manrope), kartlar, sayaç, öpücük animasyonu
+src/providers/         Auth (oturum, eşleşme durumu), Activity (Bildirimler), NotificationsBridge
+src/lib/               supabase, db, categories, recurrence, upcoming, reminders, photos, ...
+supabase/migrations/   SQL şeması, RLS, fonksiyonlar (sırayla çalıştırılır)
+tests/                 birim ve uçtan uca testler
 ```

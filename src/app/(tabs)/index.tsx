@@ -1,14 +1,25 @@
 import { router } from "expo-router";
-import { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
 
+import { CouplePhoto } from "@/components/CouplePhoto";
 import { Countdowns } from "@/components/Countdowns";
+import { LiveCounter } from "@/components/LiveCounter";
 import { PartnerClockLine } from "@/components/PartnerClock";
 import { Photo } from "@/components/Photo";
+import { Text } from "@/components/Text";
+import {
+  Body,
+  Button,
+  Card,
+  colors,
+  Message,
+  Screen,
+  Title,
+} from "@/components/ui";
 import { WeeklySummary } from "@/components/WeeklySummary";
-import { EventRow, sortEvents } from "@/components/EventRow";
-import { Body, Button, colors, Screen, Title } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
+import { category } from "@/lib/categories";
 import {
   addDays,
   dueLabel,
@@ -16,17 +27,22 @@ import {
   timeAgo,
   todayISO,
 } from "@/lib/dates";
+import { insertRow } from "@/lib/db";
+import { readPendingInvite } from "@/lib/invite";
 import { moodInfo } from "@/lib/moods";
-import { agoText, occursOn } from "@/lib/recurrence";
+import { noteBackground } from "@/lib/noteStyles";
+import { agoText } from "@/lib/recurrence";
+import type { SpecialDay } from "@/lib/specialDayUtils";
 import type {
   CalendarEvent,
   Couple,
   List,
   ListItem,
+  Memory,
   Mood,
   Note,
-  Memory,
 } from "@/lib/supabase";
+import { upcomingItems } from "@/lib/upcoming";
 import { useAuth } from "@/providers/AuthProvider";
 
 function greeting(): string {
@@ -38,351 +54,547 @@ function greeting(): string {
 }
 
 export default function BugunEkrani() {
-  const { profile, partner } = useAuth();
+  const { profile, paired, coupleStatus } = useAuth();
   const today = todayISO();
-  const tomorrow = addDays(today, 1);
-
-  // Bugün, yarın, geri sayım kartları ve tekrarlayanlar
-  const { rows: events } = useCoupleTable<CalendarEvent>("events", {
-    orderBy: "event_date",
-    or: `repeat.neq.none,and(event_date.gte.${today},event_date.lte.${tomorrow}),and(countdown.eq.true,event_date.gte.${today})`,
-  });
-  const { rows: lists } = useCoupleTable<List>("lists", {
-    orderBy: "created_at",
-  });
-  const { rows: items } = useCoupleTable<ListItem>("list_items", {
-    orderBy: "created_at",
-    match: { done: "false" },
-  });
-  const { rows: moods } = useCoupleTable<Mood>("moods", {
-    orderBy: "created_at",
-    descending: true,
-    limit: 10,
-  });
-  const { rows: notes } = useCoupleTable<Note>("notes", {
-    orderBy: "created_at",
-    descending: true,
-    limit: 10,
-  });
-  const partnerMood = moods.find((m) => m.user_id === partner?.id);
-  const partnerNote = notes.find((n) => n.author_id === partner?.id);
-
-  const { rows: couples } = useCoupleTable<Couple>("couples", {
-    orderBy: "created_at",
-  });
-  // Yalnızca geçmiş yıllarda bugüne denk gelen anılar
-  const { rows: memories } = useCoupleTable<Memory>("memories", {
-    orderBy: "memory_date",
-    descending: true,
-    match: { memory_md: today.slice(5) },
-  });
-  const couple = couples[0] ?? null;
-
-  // Geçen yıllarda bugüne denk gelen anılar (fotoğraflı olan önce).
-  // Hafif hesaplar; React Compiler kendisi önbelleğe alır.
-  const onThisDay = memories
-    .filter((m) => m.memory_date < today)
-    .sort(
-      (a, b) => Number(Boolean(b.photo_path)) - Number(Boolean(a.photo_path)),
-    );
-  const todays = sortEvents(events.filter((e) => occursOn(e, today)));
-  const tomorrowCount = events.filter((e) => occursOn(e, tomorrow)).length;
-
-  // Bana atanmış açık görevler (son tarihi olanlar önce)
-  const { rows: myTasks } = useCoupleTable<ListItem>("list_items", {
-    orderBy: "due_date",
-    match: { assigned_to: profile?.id ?? "", done: "false" },
-    limit: 20,
-  });
-
-  const openLists = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const i of items)
-      if (!i.done) counts.set(i.list_id, (counts.get(i.list_id) ?? 0) + 1);
-    return lists
-      .filter((l) => counts.has(l.id))
-      .map((l) => ({ ...l, open: counts.get(l.id)! }));
-  }, [lists, items]);
 
   return (
     <Screen>
       <View style={styles.header}>
-        <View style={{ gap: 4, flex: 1 }}>
+        <View style={{ gap: 2, flex: 1 }}>
           <Body muted>{formatLongDate(today)}</Body>
           <Title>
             {greeting()}, {profile?.display_name}
           </Title>
-          <Body muted>
-            {partner ? `${partner.display_name} ile birlikte 💞` : ""}
-          </Body>
-          {partner ? (
-            <PartnerClockLine
-              name={partner.display_name}
-              timezone={partner.timezone}
-            />
-          ) : null}
         </View>
-        {couple?.photo_path ? (
-          <Pressable
-            onPress={() => router.push("/profil")}
-            accessibilityRole="button"
-            accessibilityLabel="Çift fotoğrafı"
-          >
-            <Photo path={couple.photo_path} style={styles.couplePhoto} />
-          </Pressable>
-        ) : null}
+        {paired ? <CouplePhotoSlot /> : null}
       </View>
+      {paired ? (
+        <PairedHome today={today} />
+      ) : (
+        <UnpairedHome ended={Boolean(coupleStatus?.ended_at)} />
+      )}
+    </Screen>
+  );
+}
 
+function CouplePhotoSlot() {
+  const { rows } = useCoupleTable<Couple>("couples", { orderBy: "created_at" });
+  return <CouplePhoto couple={rows[0] ?? null} />;
+}
+
+/** Eşleşmemiş kullanıcı: ortak alan için eşleşmeye yönlendir. */
+function UnpairedHome({ ended }: { ended: boolean }) {
+  // Davet bağlantısıyla gelip yeni hesap açtıysa doğrudan eşleşmeye götür
+  useEffect(() => {
+    readPendingInvite().then((code) => {
+      if (code) router.push("/eslestir");
+    });
+  }, []);
+  return (
+    <Card>
+      <Text style={{ fontSize: 44, textAlign: "center" }}>🏡</Text>
+      <Text style={styles.cardTitleBig}>
+        {ended ? "Eşleşmeniz sona erdi" : "Ortak yuvanızı kurun"}
+      </Text>
+      <Body muted>
+        {ended
+          ? "Ortak alanınıza şu an erişilemiyor. Eşleşmeyi geri alabilir, verilerinizi indirebilir ya da yeni bir partnerle eşleşebilirsin."
+          : "Planlarınızı, listelerinizi, notlarınızı ve anılarınızı birlikte tutmak için partnerinle eşleş. Biriniz davet kodu oluşturur, diğeriniz kabul eder."}
+      </Body>
+      <Button
+        title={ended ? "Eşleşme durumunu gör" : "Partnerle eşleş"}
+        onPress={() => router.push("/eslestir")}
+      />
+    </Card>
+  );
+}
+
+function PairedHome({ today }: { today: string }) {
+  const { profile, partner } = useAuth();
+  const week = addDays(today, 6);
+
+  const { rows: couples } = useCoupleTable<Couple>("couples", {
+    orderBy: "created_at",
+  });
+  const couple = couples[0] ?? null;
+
+  // Yaklaşanlar: bugün + 6 gün (tekrarlayanlar dahil) ve geri sayımlı planlar
+  const { rows: events } = useCoupleTable<CalendarEvent>("events", {
+    orderBy: "event_date",
+    or: `repeat.neq.none,and(event_date.gte.${today},event_date.lte.${week}),and(countdown.eq.true,event_date.gte.${today})`,
+  });
+  const { rows: specials } = useCoupleTable<SpecialDay>("special_days", {
+    orderBy: "day",
+  });
+  const upcoming = upcomingItems(
+    events,
+    specials,
+    couple?.anniversary ?? null,
+    today,
+  );
+
+  const { rows: partnerNotes } = useCoupleTable<Note>("notes", {
+    orderBy: "created_at",
+    descending: true,
+    match: { author_id: partner?.id ?? "" },
+    limit: 1,
+  });
+  const { rows: todayMoods } = useCoupleTable<Mood>("moods", {
+    orderBy: "created_at",
+    match: { mood_date: today },
+  });
+  const { rows: lastLists } = useCoupleTable<List>("lists", {
+    orderBy: "created_at",
+    descending: true,
+    limit: 1,
+  });
+  const lastList = lastLists[0];
+  const { rows: lastListItems } = useCoupleTable<ListItem>("list_items", {
+    orderBy: "created_at",
+    match: { list_id: lastList?.id ?? "00000000-0000-0000-0000-000000000000" },
+  });
+  const { rows: photos } = useCoupleTable<Memory>("memories", {
+    orderBy: "created_at",
+    descending: true,
+    or: "photo_path.not.is.null",
+    limit: 3,
+  });
+  const { rows: onThisDayRaw } = useCoupleTable<Memory>("memories", {
+    orderBy: "memory_date",
+    descending: true,
+    match: { memory_md: today.slice(5) },
+  });
+  const onThisDay = onThisDayRaw.filter((m) => m.memory_date < today);
+  const { rows: myTasks } = useCoupleTable<ListItem>("list_items", {
+    orderBy: "due_date",
+    match: { assigned_to: profile?.id ?? "", done: "false" },
+    limit: 5,
+  });
+
+  const myMood = todayMoods.find((m) => m.user_id === profile?.id);
+  const theirMood = todayMoods.find((m) => m.user_id === partner?.id);
+  const note = partnerNotes[0];
+  const doneCount = lastListItems.filter((i) => i.done).length;
+
+  const [kissMsg, setKissMsg] = useState<{
+    text: string;
+    tone: "error" | "success";
+  } | null>(null);
+  async function opucuk() {
+    setKissMsg(null);
+    const { error } = await insertRow("kisses", { kind: "kiss" });
+    setKissMsg(
+      error
+        ? { text: error, tone: "error" }
+        : {
+            text: `💋 ${partner?.display_name ?? "Partnerin"} için gönderildi.`,
+            tone: "success",
+          },
+    );
+  }
+
+  const nextUp = upcoming[0];
+  const weekRest = upcoming.length - 1;
+
+  return (
+    <>
+      {partner ? (
+        <PartnerClockLine
+          name={partner.display_name}
+          timezone={partner.timezone}
+        />
+      ) : null}
+      {couple?.anniversary ? (
+        <LiveCounter anniversary={couple.anniversary} />
+      ) : null}
+
+      {/* Manzara ve raf (aşama 2) yerine şimdilik eylemler */}
+      <View style={styles.actions}>
+        <Action emoji="💋" label="Öpücük gönder" onPress={opucuk} />
+        <Action emoji="✉️" label="Mektup" soon />
+        <Action emoji="📍" label="Aşkım nerdesin?" soon />
+        <Action emoji="🧩" label="Kartları düzenle" soon />
+      </View>
+      <Message text={kissMsg?.text ?? null} tone={kissMsg?.tone} />
+
+      {/* Yaklaşanlar */}
+      {nextUp ? (
+        <SummaryCard
+          catKey="takvim"
+          title="Yaklaşanlar"
+          onPress={() => openUpcoming(nextUp)}
+        >
+          <Text style={styles.big}>
+            {nextUp.emoji} {nextUp.title}
+          </Text>
+          <Text style={styles.meta}>
+            {nextUp.daysLeft === 0
+              ? "Bugün"
+              : nextUp.daysLeft === 1
+                ? "Yarın"
+                : formatLongDate(nextUp.date)}
+            {nextUp.time
+              ? ` · ${nextUp.time}`
+              : nextUp.kind === "event"
+                ? " · Tüm gün"
+                : ""}
+            {nextUp.location ? ` · 📍 ${nextUp.location}` : ""}
+          </Text>
+          {weekRest > 0 ? (
+            <Text style={styles.meta}>
+              Bu hafta {weekRest} kayıt daha:{" "}
+              {upcoming
+                .slice(1, 4)
+                .map((u) => u.title)
+                .join(", ")}
+              {weekRest > 3 ? "…" : ""}
+            </Text>
+          ) : null}
+        </SummaryCard>
+      ) : null}
+
+      {/* Partnerinden Not */}
+      <SummaryCard
+        catKey="not"
+        title="Partnerinden Not"
+        onPress={() =>
+          note
+            ? router.push({ pathname: "/notlar/[id]", params: { id: note.id } })
+            : router.push("/notlar/yeni")
+        }
+      >
+        {note ? (
+          <View
+            style={[
+              styles.notePreview,
+              { backgroundColor: noteBackground(note.background) ?? colors.bg },
+            ]}
+          >
+            <Text style={styles.noteText} numberOfLines={2}>
+              {note.emoji ? `${note.emoji} ` : ""}“{note.body}”
+            </Text>
+            <Text style={styles.meta}>
+              {partner?.display_name} · {timeAgo(note.created_at)}
+              {!note.read_at ? " · yeni" : ""}
+            </Text>
+          </View>
+        ) : (
+          <Body muted>Henüz not yok. Dokun, sen bir not bırak.</Body>
+        )}
+      </SummaryCard>
+
+      {/* Ruh Halim */}
+      <SummaryCard
+        catKey="ruh-halim"
+        title="Ruh Halim"
+        onPress={() => router.push("/ruh-halim")}
+      >
+        <View style={styles.moodRow}>
+          <MoodPill who="Sen" mood={myMood} />
+          <MoodPill
+            who={partner?.display_name ?? "Partnerin"}
+            mood={theirMood}
+          />
+        </View>
+      </SummaryCard>
+
+      {/* Listeler */}
+      <SummaryCard
+        catKey="listeler"
+        title="Listeler"
+        onPress={() =>
+          lastList
+            ? router.push({
+                pathname: "/liste/[id]",
+                params: { id: lastList.id },
+              })
+            : router.push("/listeler")
+        }
+      >
+        {lastList ? (
+          <Text style={styles.big}>
+            {lastList.emoji} {lastList.title}
+            <Text style={styles.meta}>
+              {"  "}
+              {lastListItems.length
+                ? `${doneCount}/${lastListItems.length} tamamlandı`
+                : "boş"}
+            </Text>
+          </Text>
+        ) : (
+          <Body muted>
+            Henüz liste yok. Alışveriş, izlenecekler, yapılacaklar…
+          </Body>
+        )}
+      </SummaryCard>
+
+      {/* Galeri */}
+      <SummaryCard
+        catKey="galeri"
+        title="Galeri"
+        onPress={() => router.push("/anilar")}
+      >
+        {photos.length ? (
+          <View style={styles.polaroids}>
+            {photos.map((m, i) => (
+              <View
+                key={m.id}
+                style={[
+                  styles.polaroid,
+                  { transform: [{ rotate: `${(i - 1) * 4}deg` }] },
+                ]}
+              >
+                <Photo path={m.photo_path} style={styles.polaroidPhoto} />
+                <Text style={styles.polaroidText} numberOfLines={1}>
+                  {m.title}
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : (
+          <Body muted>
+            Henüz fotoğraf yok. Dokun, ilk fotoğrafınızı ekleyin.
+          </Body>
+        )}
+      </SummaryCard>
+
+      {/* Dokümana ek kartlar */}
       <Countdowns events={events} couple={couple} today={today} />
 
       {profile && partner ? (
         <WeeklySummary me={profile.id} partnerName={partner.display_name} />
       ) : null}
 
-      {onThisDay.length > 0 && (
-        <Pressable
-          accessibilityRole="button"
+      {myTasks.length > 0 ? (
+        <SummaryCard
+          catKey="listeler"
+          title="Görevlerin"
+          onPress={() => router.push("/listeler")}
+        >
+          {myTasks.map((t) => {
+            const due = t.due_date ? dueLabel(t.due_date, today) : null;
+            return (
+              <Text key={t.id} style={styles.task}>
+                ☐ {t.text}
+                {due ? (
+                  <Text
+                    style={[
+                      styles.meta,
+                      due.overdue && { color: colors.danger },
+                    ]}
+                  >
+                    {" "}
+                    · {due.text}
+                  </Text>
+                ) : null}
+              </Text>
+            );
+          })}
+        </SummaryCard>
+      ) : null}
+
+      {onThisDay[0] ? (
+        <SummaryCard
+          catKey="galeri"
+          title={`📸 ${agoText(onThisDay[0].memory_date).replace("önce", "önce bugün")}`}
           onPress={() =>
             router.push({
               pathname: "/anilar/[id]",
               params: { id: onThisDay[0].id },
             })
           }
-          style={({ pressed }) => [
-            styles.memoryCard,
-            pressed && { opacity: 0.85 },
-          ]}
         >
           {onThisDay[0].photo_path ? (
             <Photo path={onThisDay[0].photo_path} style={styles.memoryPhoto} />
           ) : null}
-          <View style={{ padding: 14, gap: 2 }}>
-            <Text style={styles.memoryKicker}>
-              📸{" "}
-              {agoText(onThisDay[0].memory_date).replace("önce", "önce bugün")}
-            </Text>
-            <Text style={styles.memoryTitle}>{onThisDay[0].title}</Text>
-            {onThisDay.length > 1 ? (
-              <Text style={styles.partnerMeta}>
-                ve {onThisDay.length - 1} anı daha
-              </Text>
-            ) : null}
-          </View>
-        </Pressable>
-      )}
-
-      {(partnerMood || partnerNote) && (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push("/biz")}
-          style={({ pressed }) => [
-            styles.partnerCard,
-            pressed && { opacity: 0.8 },
-          ]}
-        >
-          {partnerMood && (
-            <Text style={styles.partnerLine}>
-              {moodInfo(partnerMood.mood).emoji} {partner?.display_name} bugün{" "}
-              {moodInfo(partnerMood.mood).label.toLowerCase()}
-              <Text style={styles.partnerMeta}>
-                {" "}
-                · {timeAgo(partnerMood.created_at)}
-              </Text>
-            </Text>
-          )}
-          {partnerNote && (
-            <Text style={styles.partnerNote} numberOfLines={3}>
-              💌 “{partnerNote.body}”{" "}
-              <Text style={styles.partnerMeta}>
-                · {timeAgo(partnerNote.created_at)}
-              </Text>
-            </Text>
-          )}
-        </Pressable>
-      )}
-
-      <Section
-        title="Bugünün planı"
-        action="Takvim"
-        onAction={() => router.push("/takvim")}
-      >
-        {todays.length ? (
-          todays.map((e) => <EventRow key={e.id} event={e} />)
-        ) : (
-          <Body muted>Bugün için plan yok.</Body>
-        )}
-        {tomorrowCount > 0 && (
-          <Body muted>Yarın {tomorrowCount} etkinlik var.</Body>
-        )}
-        <Button
-          title="+ Plan ekle"
-          variant="secondary"
-          onPress={() =>
-            router.push({ pathname: "/etkinlik", params: { date: today } })
-          }
-        />
-      </Section>
-
-      {myTasks.length > 0 && (
-        <Section
-          title="Görevlerin"
-          action="Listeler"
-          onAction={() => router.push("/listeler")}
-        >
-          {myTasks.slice(0, 5).map((t) => {
-            const due = t.due_date ? dueLabel(t.due_date, today) : null;
-            const list = lists.find((l) => l.id === t.list_id);
-            return (
-              <Pressable
-                key={t.id}
-                accessibilityRole="button"
-                onPress={() =>
-                  router.push({
-                    pathname: "/liste/[id]",
-                    params: { id: t.list_id },
-                  })
-                }
-                style={({ pressed }) => [
-                  styles.listRow,
-                  pressed && { opacity: 0.7 },
-                ]}
-              >
-                <Text style={{ fontSize: 18 }}>{list?.emoji ?? "📝"}</Text>
-                <Text style={styles.listTitle} numberOfLines={1}>
-                  {t.text}
-                </Text>
-                {due ? (
-                  <Text
-                    style={[
-                      styles.taskDue,
-                      due.overdue && { color: colors.danger },
-                    ]}
-                  >
-                    {due.text}
-                  </Text>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </Section>
-      )}
-
-      <Section
-        title="Açık listeler"
-        action="Tümü"
-        onAction={() => router.push("/listeler")}
-      >
-        {openLists.length ? (
-          openLists.map((l) => (
-            <Pressable
-              key={l.id}
-              accessibilityRole="button"
-              onPress={() =>
-                router.push({ pathname: "/liste/[id]", params: { id: l.id } })
-              }
-              style={({ pressed }) => [
-                styles.listRow,
-                pressed && { opacity: 0.7 },
-              ]}
-            >
-              <Text style={{ fontSize: 20 }}>{l.emoji}</Text>
-              <Text style={styles.listTitle} numberOfLines={1}>
-                {l.title}
-              </Text>
-              <Text style={styles.listCount}>{l.open}</Text>
-            </Pressable>
-          ))
-        ) : (
-          <Body muted>Bekleyen madde yok 🎉</Body>
-        )}
-      </Section>
-    </Screen>
+          <Text style={styles.big}>{onThisDay[0].title}</Text>
+        </SummaryCard>
+      ) : null}
+    </>
   );
 }
 
-function Section({
-  title,
-  action,
-  onAction,
-  children,
+function openUpcoming(u: ReturnType<typeof upcomingItems>[number]) {
+  if (u.kind === "special" && u.id)
+    return router.push({
+      pathname: "/ozel-gunler/duzenle",
+      params: { id: u.id },
+    });
+  if (u.kind === "anniversary") return router.push("/ayarlar");
+  router.push({ pathname: "/takvim", params: { gun: u.date } });
+}
+
+function Action({
+  emoji,
+  label,
+  onPress,
+  soon,
 }: {
-  title: string;
-  action: string;
-  onAction: () => void;
-  children: React.ReactNode;
+  emoji: string;
+  label: string;
+  onPress?: () => void;
+  soon?: boolean;
 }) {
   return (
-    <View style={{ gap: 8 }}>
-      <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>{title}</Text>
-        <Pressable onPress={onAction} accessibilityRole="button" hitSlop={8}>
-          <Text style={styles.sectionAction}>{action} ›</Text>
-        </Pressable>
+    <Pressable
+      onPress={onPress}
+      disabled={soon}
+      accessibilityRole="button"
+      accessibilityLabel={soon ? `${label}, yakında` : label}
+      style={({ pressed }) => [
+        styles.action,
+        soon && { opacity: 0.45 },
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Text style={{ fontSize: 24 }}>{emoji}</Text>
+      <Text style={styles.actionLabel} numberOfLines={2}>
+        {label}
+      </Text>
+      {soon ? <Text style={styles.soon}>yakında</Text> : null}
+    </Pressable>
+  );
+}
+
+function MoodPill({ who, mood }: { who: string; mood?: Mood }) {
+  const info = mood ? moodInfo(mood.mood) : null;
+  return (
+    <View style={styles.moodPill}>
+      <Text style={{ fontSize: 30 }}>{info?.emoji ?? "…"}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={styles.meta} numberOfLines={1}>
+          {who}
+        </Text>
+        <Text style={styles.moodLabel} numberOfLines={1}>
+          {info?.label ?? "Paylaşmadı"}
+        </Text>
       </View>
-      {children}
     </View>
   );
 }
 
+/** Kategori renginde, adı ve ikonuyla özet kartı. */
+function SummaryCard({
+  catKey,
+  title,
+  onPress,
+  children,
+}: {
+  catKey: string;
+  title: string;
+  onPress: () => void;
+  children: ReactNode;
+}) {
+  const c = category(catKey);
+  const accent = useMemo(() => ({ borderLeftColor: c.color }), [c.color]);
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.card,
+        accent,
+        pressed && { opacity: 0.85 },
+      ]}
+    >
+      <View style={styles.cardHead}>
+        <View style={[styles.cardIcon, { backgroundColor: c.color }]}>
+          <Text style={{ fontSize: 14 }}>{c.icon}</Text>
+        </View>
+        <Text style={styles.cardTitle}>{title}</Text>
+        <Text style={styles.chevron}>›</Text>
+      </View>
+      {children}
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  taskDue: { fontSize: 13, fontWeight: "700", color: colors.muted },
   header: { flexDirection: "row", alignItems: "center", gap: 12 },
-  couplePhoto: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 2,
-    borderColor: colors.primary,
+  cardTitleBig: {
+    fontSize: 20,
+    fontWeight: "800",
+    color: colors.text,
+    textAlign: "center",
   },
-  memoryCard: {
+  actions: { flexDirection: "row", gap: 8 },
+  action: {
+    flex: 1,
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 10,
+    paddingHorizontal: 4,
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  actionLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: colors.text,
+    textAlign: "center",
+  },
+  soon: { fontSize: 10, color: colors.muted },
+  card: {
     backgroundColor: colors.card,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: colors.border,
-    overflow: "hidden",
-  },
-  memoryPhoto: { width: "100%", aspectRatio: 16 / 9 },
-  memoryKicker: { fontSize: 13, fontWeight: "700", color: colors.primary },
-  memoryTitle: { fontSize: 17, fontWeight: "700", color: colors.text },
-  partnerCard: {
-    backgroundColor: "#FCE8ED",
-    borderRadius: 16,
-    padding: 16,
+    borderLeftWidth: 5,
+    padding: 14,
     gap: 8,
   },
-  partnerLine: { fontSize: 16, fontWeight: "600", color: colors.text },
-  partnerNote: { fontSize: 15, color: colors.text, lineHeight: 21 },
-  partnerMeta: { fontSize: 13, fontWeight: "400", color: colors.muted },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginTop: 8,
-  },
-  sectionTitle: { fontSize: 18, fontWeight: "700", color: colors.text },
-  sectionAction: { fontSize: 15, color: colors.primary, fontWeight: "600" },
-  listRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    backgroundColor: colors.card,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  listTitle: { flex: 1, fontSize: 16, color: colors.text },
-  listCount: {
-    minWidth: 26,
-    textAlign: "center",
-    fontSize: 13,
-    fontWeight: "700",
-    color: colors.primaryText,
-    backgroundColor: colors.primary,
+  cardHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  cardIcon: {
+    width: 26,
+    height: 26,
     borderRadius: 13,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
   },
+  cardTitle: { flex: 1, fontSize: 14, fontWeight: "700", color: colors.muted },
+  chevron: { fontSize: 20, color: colors.muted },
+  big: { fontSize: 17, fontWeight: "700", color: colors.text },
+  meta: { fontSize: 13, fontWeight: "400", color: colors.muted },
+  notePreview: { borderRadius: 12, padding: 10, gap: 4 },
+  noteText: { fontSize: 15, color: colors.text, lineHeight: 21 },
+  moodRow: { flexDirection: "row", gap: 10 },
+  moodPill: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.bg,
+    borderRadius: 12,
+    padding: 8,
+  },
+  moodLabel: { fontSize: 15, fontWeight: "700", color: colors.text },
+  polaroids: {
+    flexDirection: "row",
+    gap: 10,
+    justifyContent: "center",
+    paddingVertical: 4,
+  },
+  polaroid: {
+    width: 92,
+    backgroundColor: "#FFFFFF",
+    padding: 6,
+    paddingBottom: 4,
+    borderRadius: 4,
+    shadowColor: "#000",
+    shadowOpacity: 0.12,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 2,
+  },
+  polaroidPhoto: { width: "100%", aspectRatio: 1, borderRadius: 2 },
+  polaroidText: {
+    fontSize: 11,
+    color: colors.text,
+    marginTop: 4,
+    textAlign: "center",
+  },
+  task: { fontSize: 15, color: colors.text },
+  memoryPhoto: { width: "100%", aspectRatio: 16 / 9, borderRadius: 12 },
 });

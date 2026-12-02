@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import { useState } from "react";
-import { Alert, Platform, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, StyleSheet, View } from "react-native";
 
 import {
   Body,
   Button,
   Card,
+  colors,
   Field,
   Message,
   Screen,
@@ -21,6 +22,7 @@ import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
 import { updateRow } from "@/lib/db";
 import { errorMessage, supabase, type Couple } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
+import { Text } from "@/components/Text";
 
 function confirm(
   title: string,
@@ -37,8 +39,16 @@ function confirm(
   );
 }
 
-export default function ProfilEkrani() {
-  const { session, profile, partner, refreshProfile, signOut } = useAuth();
+export default function AyarlarEkrani() {
+  const {
+    session,
+    profile,
+    partner,
+    refreshProfile,
+    signOut,
+    paired,
+    coupleStatus,
+  } = useAuth();
 
   const [name, setName] = useState(profile?.display_name ?? "");
   const [savingName, setSavingName] = useState(false);
@@ -88,9 +98,9 @@ export default function ProfilEkrani() {
 
   async function eslesmeyiBitir() {
     const ok = await confirm(
-      "Eşleşmeyi bitir",
-      `${partner?.display_name ?? "Eşin"} ile eşleşmeniz sona erecek. Ortak verilerinizi ikiniz de göremeyeceksiniz ve 30 gün sonra kalıcı olarak silinecekler. Bu 30 gün içinde eşleşmeyi geri alabilir ya da verilerinizi indirebilirsin.`,
-      "Eşleşmeyi bitir",
+      "Eşleşmeyi sonlandır",
+      `${partner?.display_name ?? "Partnerin"} ile eşleşmeniz sona erecek ve ortak alana erişim ikiniz için de kapanacak. Ortak kayıtlarınız 30 gün saklanır, sonra kalıcı olarak silinir. Bu 30 gün içinde eşleşmeyi geri alabilir ya da verilerinizi indirebilirsin.`,
+      "Eşleşmeyi sonlandır",
     );
     if (!ok) return;
     setLeaveError(null);
@@ -102,7 +112,9 @@ export default function ProfilEkrani() {
 
   return (
     <Screen>
-      <Title>Profil</Title>
+      <Title>Ayarlar</Title>
+
+      <Text style={sectionStyle}>Profil</Text>
 
       <Card>
         <Field
@@ -141,27 +153,46 @@ export default function ProfilEkrani() {
 
       <PhotosCard />
 
-      <AnniversaryCard />
-
+      <Text style={sectionStyle}>Partner</Text>
       <Card>
-        <Body>Eşin: {partner?.display_name ?? "—"}</Body>
-        <Message text={leaveError} />
-        <Button
-          title="Eşleşmeyi bitir"
-          variant="link"
-          onPress={eslesmeyiBitir}
-        />
+        {paired ? (
+          <>
+            <Body>💞 {partner?.display_name} ile eşleşmişsin.</Body>
+            <Message text={leaveError} />
+            <Button
+              title="Eşleşmeyi sonlandır"
+              variant="link"
+              onPress={eslesmeyiBitir}
+            />
+          </>
+        ) : (
+          <>
+            <Body muted>
+              {coupleStatus?.ended_at
+                ? "Eşleşmeniz sona erdi. Geri alabilir ya da yeni bir partnerle eşleşebilirsin."
+                : "Henüz bir partnerle eşleşmedin. Davet kodu oluştur ya da partnerinin kodunu gir."}
+            </Body>
+            <Button
+              title="Partnerle eşleş"
+              onPress={() => router.push("/eslestir")}
+            />
+          </>
+        )}
       </Card>
 
+      {paired ? <AnniversaryCard /> : null}
+
+      <Text style={sectionStyle}>Görünüm ve bildirimler</Text>
       <Button
         title="🔔 Bildirim ayarları"
         variant="secondary"
-        onPress={() => router.push("/bildirimler")}
+        onPress={() => router.push("/bildirim-ayarlari")}
       />
 
+      <Text style={sectionStyle}>Hesap</Text>
       <AccountCard />
 
-      <Button title="Çıkış yap" variant="secondary" onPress={signOut} />
+      <Button title="Oturumu kapat" variant="secondary" onPress={signOut} />
     </Screen>
   );
 }
@@ -327,42 +358,52 @@ function PhotosCard() {
           ) : null}
         </View>
       </View>
-      <View style={photoStyles.row}>
-        {couple?.photo_path ? (
-          <Photo path={couple.photo_path} style={photoStyles.couple} />
-        ) : (
-          <View style={[photoStyles.couple, photoStyles.empty]}>
-            <Text style={{ fontSize: 26 }}>💞</Text>
-          </View>
-        )}
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={photoStyles.label}>Çift fotoğrafınız</Text>
-          <Button
-            title={couple?.photo_path ? "Değiştir" : "Fotoğraf seç"}
-            variant="secondary"
-            onPress={() => ciftFotografi()}
-            loading={busy === "cift"}
-          />
+      {couple ? (
+        <View style={photoStyles.row}>
           {couple?.photo_path ? (
+            <Photo path={couple.photo_path} style={photoStyles.couple} />
+          ) : (
+            <View style={[photoStyles.couple, photoStyles.empty]}>
+              <Text style={{ fontSize: 26 }}>💞</Text>
+            </View>
+          )}
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={photoStyles.label}>Çift fotoğrafınız</Text>
             <Button
-              title="Kaldır"
-              variant="link"
-              onPress={() => ciftFotografi(true)}
+              title={couple?.photo_path ? "Değiştir" : "Fotoğraf seç"}
+              variant="secondary"
+              onPress={() => ciftFotografi()}
+              loading={busy === "cift"}
             />
-          ) : null}
+            {couple?.photo_path ? (
+              <Button
+                title="Kaldır"
+                variant="link"
+                onPress={() => ciftFotografi(true)}
+              />
+            ) : null}
+          </View>
         </View>
-      </View>
+      ) : null}
       <Message text={error} />
     </Card>
   );
 }
+
+const sectionStyle = {
+  fontSize: 13,
+  fontWeight: "700" as const,
+  color: colors.muted,
+  marginTop: 8,
+  letterSpacing: 0.5,
+};
 
 const photoStyles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 14 },
   label: { fontSize: 15, fontWeight: "600" },
   couple: { width: 64, height: 64, borderRadius: 32 },
   empty: {
-    backgroundColor: "#FCE8ED",
+    backgroundColor: colors.primarySoft,
     alignItems: "center",
     justifyContent: "center",
   },

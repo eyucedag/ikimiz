@@ -63,8 +63,11 @@ test("tekrar: aylık 31'i olmayan ayları atlar", () => {
   assert.equal(r.nextOccurrence(e, "2026-02-01"), "2026-03-31");
 });
 
-test("tekrar: yıllık ve 29 Şubat", () => {
-  assert.equal(r.nextOccurrence(ev("2024-02-29", "yearly"), "2025-01-01"), "2028-02-29");
+test("tekrar: yıllık ve 29 Şubat (artık olmayan yıllarda 28 Şubat)", () => {
+  assert.equal(r.nextOccurrence(ev("2024-02-29", "yearly"), "2025-01-01"), "2025-02-28");
+  assert.equal(r.nextOccurrence(ev("2024-02-29", "yearly"), "2027-03-01"), "2028-02-29");
+  assert.ok(!r.occursOn(ev("2024-02-29", "yearly"), "2028-02-28"), "artık yılda 28 Şubat'ta değil");
+  assert.ok(r.occursOn(ev("2024-02-29", "yearly"), "2100-02-28"), "2100 artık yıl değil");
   assert.equal(r.nextOccurrence(ev("1995-03-10", "yearly"), "2026-12-01"), "2027-03-10");
   assert.equal(r.nextOccurrence(ev("2026-11-01", "none"), "2026-12-01"), null);
   assert.equal(r.nextOccurrence(ev("2026-12-24", "none"), "2026-12-01"), "2026-12-24");
@@ -94,12 +97,13 @@ test("'X önce' metni", () => {
   assert.equal(r.repeatLabel("weekly"), "Her hafta");
 });
 
-test("ruh hâlleri veritabanındaki listeyle aynı", () => {
+test("ruh hâlleri dokümandaki 9 duyguyla ve veritabanıyla aynı", () => {
   assert.deepEqual(
     MOODS.map((m) => m.key),
-    ["harika", "mutlu", "sakin", "yorgun", "uzgun", "stresli", "hasta", "ozledim"],
+    ["harika", "iyi", "idare", "keyifsiz", "zorlaniyorum", "yorgun", "enerjik", "kizgin", "sikilmis"],
   );
-  assert.equal(moodInfo("ozledim").emoji, "🥺");
+  assert.deepEqual(MOODS.map((m) => m.emoji).join(""), "🤩😊😐😔😣😴💪😡😒");
+  assert.equal(moodInfo("idare").label, "İdare eder");
   assert.equal(moodInfo("bilinmeyen").emoji, "🙂");
 });
 
@@ -235,4 +239,59 @@ test("görev son tarihi etiketi", () => {
   assert.equal(d.nextSaturday("2026-12-02"), "2026-12-05"); // Çarşamba → Cumartesi
   assert.equal(d.nextSaturday("2026-12-05"), "2026-12-05");
   assert.equal(d.nextSaturday("2026-12-06"), "2026-12-06"); // Pazar → bugün
+});
+
+// ---------------------------------------------------------------------------
+// Doküman hizalaması (aşama 1)
+const { upcomingItems, elapsedSince } = require("@/lib/upcoming");
+const { nextSpecial, ordinalOn } = require("@/lib/specialDayUtils");
+const { matchesSearch, CATEGORIES } = require("@/lib/categories");
+
+test("Yaklaşanlar: bugün + 6 gün, özel günler ve yıl dönümü, sıralı", () => {
+  const today = "2026-12-02"; // Çarşamba
+  const events = [
+    { id: "a", title: "Birlikte kahve", event_date: "2026-12-04", start_time: "19:30:00", repeat: "none", location: "Kadıköy" },
+    { id: "b", title: "Tüm gün", event_date: "2026-12-04", start_time: null, repeat: "none", location: null },
+    { id: "c", title: "Yoga", event_date: "2026-11-25", start_time: "08:00:00", repeat: "weekly", location: null },
+    { id: "d", title: "Uzak plan", event_date: "2026-12-20", start_time: null, repeat: "none", location: null },
+  ];
+  const specials = [
+    { id: "s1", title: "Annemin doğum günü", day: "1960-12-06", kind: "birthday", note: null },
+    { id: "s2", title: "Geçmiş diğer", day: "2026-11-01", kind: "other", note: null },
+  ];
+  const items = upcomingItems(events, specials, "2021-12-08", today);
+  assert.deepEqual(
+    items.map((i) => `${i.date} ${i.title}`),
+    [
+      "2026-12-02 Yoga",
+      "2026-12-04 Tüm gün",
+      "2026-12-04 Birlikte kahve",
+      "2026-12-06 Annemin doğum günü (66. yaş)",
+      "2026-12-08 5. yıl dönümünüz",
+    ],
+  );
+  assert.equal(items[2].location, "Kadıköy");
+  assert.equal(items[2].time, "19:30");
+});
+
+test("Özel günler: 29 Şubat doğum günü ve yaş", () => {
+  const d = { day: "2000-02-29", kind: "birthday" };
+  assert.equal(nextSpecial(d, "2027-01-10"), "2027-02-28");
+  assert.equal(ordinalOn(d, "2027-02-28"), 27);
+  assert.equal(nextSpecial({ day: "2026-11-01", kind: "other" }, "2026-12-01"), null);
+});
+
+test("İlişki sayacı: gün, saat, dakika, saniye", () => {
+  const e = elapsedSince("2026-12-01", new Date(2026, 11, 2, 5, 12, 33));
+  assert.deepEqual(e, { days: 1, hours: 5, minutes: 12, seconds: 33 });
+});
+
+test("Kategori araması Türkçe karakterlere duyarsız", () => {
+  const find = (q) => CATEGORIES.filter((c) => matchesSearch(c, q)).map((c) => c.key);
+  assert.ok(find("ozel").includes("ozel-gunler"));
+  assert.ok(find("ÖZEL").includes("ozel-gunler"));
+  assert.ok(find("şarkı").includes("sarki"));
+  assert.ok(find("sarki").includes("sarki"));
+  assert.ok(find("fotoğraf").includes("galeri"), "anahtar sözcükle de bulunur");
+  assert.equal(find("").length, CATEGORIES.length);
 });

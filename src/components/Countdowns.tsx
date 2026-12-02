@@ -1,11 +1,12 @@
 import { router } from "expo-router";
 import { useMemo } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 
 import { colors } from "@/components/ui";
 import { formatLongDate, fromISODate } from "@/lib/dates";
 import { daysBetween, nextMilestone, nextOccurrence } from "@/lib/recurrence";
 import type { CalendarEvent, Couple } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 type Card = {
   key: string;
@@ -27,8 +28,6 @@ export function Countdowns({
   today: string;
 }) {
   const anniversary = couple?.anniversary ?? null;
-
-  const together = anniversary ? daysBetween(anniversary, today) : null;
 
   const cards = useMemo(() => {
     const list: Card[] = [];
@@ -83,23 +82,10 @@ export function Countdowns({
     return list.sort((a, b) => a.days - b.days).slice(0, 6);
   }, [events, anniversary, today]);
 
-  if (together === null && cards.length === 0) return null;
+  if (cards.length === 0) return null;
 
   return (
     <View style={{ gap: 10 }}>
-      {together !== null && together >= 0 ? (
-        <View
-          style={styles.together}
-          accessible
-          accessibilityLabel={`${together + 1}. gününüz`}
-        >
-          <Text style={styles.togetherNumber}>
-            {(together + 1).toLocaleString("tr-TR")}
-          </Text>
-          <Text style={styles.togetherText}>gündür birlikteyiz 💞</Text>
-        </View>
-      ) : null}
-
       {cards.length > 0 && (
         <ScrollView
           horizontal

@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useState } from "react";
-import { Alert, Platform, StyleSheet, Text, View } from "react-native";
+import { Alert, Platform, StyleSheet, View } from "react-native";
 
 import { Photo } from "@/components/Photo";
 import { Body, Button, colors, Message, Screen } from "@/components/ui";
@@ -11,6 +11,7 @@ import { deleteRows } from "@/lib/db";
 import { removePhoto } from "@/lib/photos";
 import type { Memory } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
+import { Text } from "@/components/Text";
 
 function confirmDelete(): Promise<boolean> {
   const message = "Bu anı ve fotoğrafı ikiniz için de silinecek.";

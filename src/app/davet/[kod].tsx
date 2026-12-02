@@ -4,6 +4,7 @@ import { ActivityIndicator, View } from "react-native";
 
 import { colors } from "@/components/ui";
 import { savePendingInvite } from "@/lib/invite";
+import { useAuth } from "@/providers/AuthProvider";
 
 /**
  * ikimiz://davet/KOD bağlantısı. Kodu saklar ve ana yönlendirmeye bırakır:
@@ -12,6 +13,7 @@ import { savePendingInvite } from "@/lib/invite";
 export default function DavetBaglantisi() {
   const { kod } = useLocalSearchParams<{ kod: string }>();
   const [saved, setSaved] = useState(false);
+  const { session } = useAuth();
 
   useEffect(() => {
     savePendingInvite(kod ?? "").finally(() => setSaved(true));
@@ -30,5 +32,6 @@ export default function DavetBaglantisi() {
         <ActivityIndicator color={colors.primary} />
       </View>
     );
-  return <Redirect href="/" />;
+  // Oturum varsa doğrudan eşleşme ekranı; yoksa giriş/kayıt sonrası Bugün'den yönlendirilir.
+  return <Redirect href={session ? "/eslestir" : "/"} />;
 }

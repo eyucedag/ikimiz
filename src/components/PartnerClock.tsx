@@ -1,9 +1,10 @@
 import { getCalendars } from "expo-localization";
 import { useEffect, useState } from "react";
-import { StyleSheet, Text } from "react-native";
+import { StyleSheet } from "react-native";
 
 import { colors } from "@/components/ui";
 import { diffLabel, partnerClock } from "@/lib/timezone";
+import { Text } from "@/components/Text";
 
 /** Eş farklı saat dilimindeyse: "🌍 Can için saat 03:12 · 2 saat geride 🌙" */
 export function PartnerClockLine({

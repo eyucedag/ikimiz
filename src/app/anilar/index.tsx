@@ -1,12 +1,13 @@
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { Photo } from "@/components/Photo";
 import { Body, Button, colors, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { formatFullDate } from "@/lib/dates";
 import type { Memory } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 const PAGE = 30;
 
@@ -122,7 +123,7 @@ const styles = StyleSheet.create({
   noPhoto: {
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#FCE8ED",
+    backgroundColor: colors.primarySoft,
   },
   tileText: { padding: 10, gap: 2 },
   tileTitle: { fontSize: 15, fontWeight: "600", color: colors.text },

@@ -1,6 +1,6 @@
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { EventRow, sortEvents } from "@/components/EventRow";
 import { Body, Button, colors, Message, Screen, Title } from "@/components/ui";
@@ -13,14 +13,29 @@ import {
   todayISO,
   WEEKDAYS_SHORT,
 } from "@/lib/dates";
-import { expandRange } from "@/lib/recurrence";
+import { RequirePartner } from "@/components/RequirePartner";
+import { expandRange, occursOn } from "@/lib/recurrence";
+import { kindInfo, type SpecialDay } from "@/lib/specialDayUtils";
 import type { CalendarEvent } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 export default function TakvimEkrani() {
+  return (
+    <RequirePartner title="Takvim" icon="📅">
+      <Takvim />
+    </RequirePartner>
+  );
+}
+
+function Takvim() {
   const today = todayISO();
-  const [selected, setSelected] = useState(today);
+  // Bildirimden ya da Bugün'den belirli bir günle gelinebilir
+  const { gun } = useLocalSearchParams<{ gun?: string }>();
+  const [selected, setSelected] = useState(
+    gun && /^\d{4}-\d{2}-\d{2}$/.test(gun) ? gun : today,
+  );
   const [cursor, setCursor] = useState(() => {
-    const d = fromISODate(today);
+    const d = fromISODate(selected);
     return { year: d.getFullYear(), month: d.getMonth() };
   });
 
@@ -44,6 +59,26 @@ export default function TakvimEkrani() {
     return range;
   }, [events, cells, selected]);
   const dayEvents = sortEvents(byDate.get(selected) ?? []);
+
+  // Özel günler (doğum günü, yıl dönümü): takvimde de görünsün
+  const { rows: specials } = useCoupleTable<SpecialDay>("special_days", {
+    orderBy: "day",
+  });
+  const specialByDate = useMemo(() => {
+    const m = new Map<string, SpecialDay[]>();
+    const days = cells.filter((c): c is string => c !== null);
+    for (const iso of [...days, selected]) {
+      const list = specials.filter((d) =>
+        occursOn(
+          { event_date: d.day, repeat: d.kind === "other" ? "none" : "yearly" },
+          iso,
+        ),
+      );
+      if (list.length) m.set(iso, list);
+    }
+    return m;
+  }, [specials, cells, selected]);
+  const daySpecials = specialByDate.get(selected) ?? [];
 
   function shiftMonth(delta: number) {
     setCursor(({ year, month }) => {
@@ -98,14 +133,14 @@ export default function TakvimEkrani() {
             if (!iso) return <View key={`e${i}`} style={styles.cell} />;
             const isSelected = iso === selected;
             const isToday = iso === today;
-            const hasEvents = byDate.has(iso);
+            const hasEvents = byDate.has(iso) || specialByDate.has(iso);
             return (
               <Pressable
                 key={iso}
                 onPress={() => setSelected(iso)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
-                accessibilityLabel={`${formatLongDate(iso)}${hasEvents ? `, ${byDate.get(iso)!.length} etkinlik` : ""}`}
+                accessibilityLabel={`${formatLongDate(iso)}${hasEvents ? `, ${(byDate.get(iso)?.length ?? 0) + (specialByDate.get(iso)?.length ?? 0)} kayıt` : ""}`}
                 style={styles.cell}
               >
                 <View
@@ -143,15 +178,32 @@ export default function TakvimEkrani() {
       <Message text={error} />
 
       <Text style={styles.dayTitle}>{formatLongDate(selected)}</Text>
+      {daySpecials.map((d) => (
+        <Pressable
+          key={d.id}
+          onPress={() =>
+            router.push({
+              pathname: "/ozel-gunler/duzenle",
+              params: { id: d.id },
+            })
+          }
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.special, pressed && { opacity: 0.7 }]}
+        >
+          <Text style={{ fontSize: 20 }}>{kindInfo(d.kind).emoji}</Text>
+          <Text style={styles.specialText}>{d.title}</Text>
+          <Text style={styles.specialKind}>{kindInfo(d.kind).label}</Text>
+        </Pressable>
+      ))}
       {dayEvents.length ? (
         <View style={{ gap: 8 }}>
           {dayEvents.map((e) => (
             <EventRow key={e.id} event={e} />
           ))}
         </View>
-      ) : (
+      ) : daySpecials.length === 0 ? (
         <Body muted>Bu gün için plan yok.</Body>
-      )}
+      ) : null}
       <Button
         title="+ Etkinlik ekle"
         onPress={() =>
@@ -163,6 +215,20 @@ export default function TakvimEkrani() {
 }
 
 const styles = StyleSheet.create({
+  special: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    backgroundColor: colors.card,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderLeftWidth: 4,
+    borderLeftColor: "#9B1B30",
+  },
+  specialText: { flex: 1, fontSize: 16, fontWeight: "600", color: colors.text },
+  specialKind: { fontSize: 12, color: colors.muted },
   header: {
     flexDirection: "row",
     justifyContent: "space-between",

@@ -1,6 +1,6 @@
 import { router } from "expo-router";
 import { useMemo } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 
 import { Photo } from "@/components/Photo";
 import { Body, Button, colors, Screen } from "@/components/ui";
@@ -8,6 +8,7 @@ import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { formatFullDate } from "@/lib/dates";
 import { agoText } from "@/lib/recurrence";
 import type { Memory } from "@/lib/supabase";
+import { Text } from "@/components/Text";
 
 /** İlklerimiz: "ilk" olarak işaretlenmiş anılar, eskiden yeniye zaman tüneli. */
 export default function IlklerimizEkrani() {
