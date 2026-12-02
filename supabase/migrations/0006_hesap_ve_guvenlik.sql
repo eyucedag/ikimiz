@@ -280,3 +280,28 @@ alter table public.list_items drop constraint list_items_created_by_fkey,
 alter table public.memories alter column created_by drop not null;
 alter table public.memories drop constraint memories_created_by_fkey,
   add constraint memories_created_by_fkey foreign key (created_by) references public.profiles (id) on delete set null;
+
+-- Son üye de hesabını silerse indirecek kimse kalmaz: çifti 30 gün bekletmeden hemen sil.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  cid     uuid := public.my_couple_id();
+  any_cid uuid := public.my_profile_couple_id();
+begin
+  if auth.uid() is null then
+    raise exception 'Oturum açmanız gerekiyor' using errcode = '28000';
+  end if;
+  if cid is not null then
+    update public.couples set ended_at = now(), ended_by = auth.uid(), ended_reason = 'account_deleted' where id = cid;
+    update public.profiles set couple_id = couple_id where couple_id = cid and id <> auth.uid();
+  end if;
+  delete from auth.users where id = auth.uid();
+  if any_cid is not null and not exists (select 1 from public.profiles where couple_id = any_cid) then
+    delete from public.couples where id = any_cid;
+  end if;
+end;
+$$;

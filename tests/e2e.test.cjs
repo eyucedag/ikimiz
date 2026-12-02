@@ -1,0 +1,296 @@
+// Uçtan uca testler: gerçek Supabase projesine, uygulamanın kullandığı kütüphaneyle
+// üç test kullanıcısı olarak bağlanır (Ece, Can ve eşleşmemiş bir "Yabancı").
+// Her özellik ve erişim kuralı denenir; sonunda test hesapları silinir.
+//
+// Çalıştırma: npm run test:e2e  (.env'deki EXPO_PUBLIC_SUPABASE_URL / _ANON_KEY kullanılır)
+// Not: E-posta doğrulaması kapalı olmalı (kayıt olur olmaz oturum açılabilmesi için).
+
+const fs = require("node:fs");
+const path = require("node:path");
+const { test, after } = require("node:test");
+const assert = require("node:assert/strict");
+const { createClient } = require("@supabase/supabase-js");
+
+// .env oku (process.env öncelikli)
+const envFile = path.resolve(__dirname, "..", ".env");
+if (fs.existsSync(envFile)) {
+  for (const line of fs.readFileSync(envFile, "utf8").split("\n")) {
+    const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
+  }
+}
+const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+if (!URL || !KEY) throw new Error("EXPO_PUBLIC_SUPABASE_URL ve EXPO_PUBLIC_SUPABASE_ANON_KEY gerekli");
+
+const run = Date.now().toString(36);
+const PASSWORD = `Test-${run}-parola!`;
+const newClient = () =>
+  createClient(URL, KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+
+const users = {
+  ece: { name: "Ece Test", email: `ikimiz.e2e.${run}.ece@example.com`, db: newClient() },
+  can: { name: "Can Test", email: `ikimiz.e2e.${run}.can@example.com`, db: newClient() },
+  yabanci: { name: "Yabancı Test", email: `ikimiz.e2e.${run}.yabanci@example.com`, db: newClient() },
+};
+const { ece, can, yabanci } = users;
+const state = {};
+
+const ok = (res, label) => {
+  assert.equal(res.error, null, `${label}: ${res.error?.message}`);
+  return res.data;
+};
+const today = () => new Date().toISOString().slice(0, 10);
+
+// Hata olsa bile test hesaplarını sil.
+after(async () => {
+  for (const u of Object.values(users)) {
+    if (u.id) await u.db.rpc("delete_my_account").catch(() => {});
+    await u.db.removeAllChannels().catch(() => {});
+  }
+});
+
+// ---------------------------------------------------------------------------
+
+test("1. Kayıt: hesap açılır ve profil adla birlikte oluşur", async () => {
+  for (const u of Object.values(users)) {
+    const data = ok(
+      await u.db.auth.signUp({ email: u.email, password: PASSWORD, options: { data: { display_name: u.name } } }),
+      `kayıt ${u.name}`,
+    );
+    assert.ok(data.session, "e-posta doğrulaması kapalıyken oturum hemen açılmalı");
+    u.id = data.user.id;
+    const profile = ok(await u.db.from("profiles").select("*").eq("id", u.id).single(), "profil");
+    assert.equal(profile.display_name, u.name);
+    assert.equal(profile.couple_id, null);
+  }
+});
+
+test("2. Giriş: doğru parola açar, yanlış parola reddedilir", async () => {
+  const wrong = await newClient().auth.signInWithPassword({ email: ece.email, password: "yanlis-parola" });
+  assert.match(wrong.error?.message ?? "", /invalid login credentials/i);
+  const right = await newClient().auth.signInWithPassword({ email: ece.email, password: PASSWORD });
+  assert.equal(right.error, null);
+});
+
+test("3. Eşleşme: davet kodu, hatalı kod, kodla eşleşme", async () => {
+  const invite = ok(await ece.db.rpc("create_invite"), "davet");
+  assert.match(invite.code, /^[A-Z2-9]{6}$/);
+  state.code = invite.code;
+
+  const seen = ok(await yabanci.db.from("invites").select("*"), "davet listesi");
+  assert.equal(seen.length, 0, "başkasının davet kodu görünmemeli");
+
+  const own = ok(await ece.db.rpc("join_with_code", { invite_code: invite.code }), "kendi kodu");
+  assert.match(own.error, /kendi davet kodunu/i);
+
+  const bad = ok(await can.db.rpc("join_with_code", { invite_code: "ZZZZZ2" }), "hatalı kod");
+  assert.match(bad.error, /geçersiz/i);
+
+  const joined = ok(await can.db.rpc("join_with_code", { invite_code: invite.code.toLowerCase() }), "eşleşme");
+  assert.ok(joined.couple_id);
+  state.coupleId = joined.couple_id;
+
+  const eceSees = ok(await ece.db.from("profiles").select("display_name, couple_id"), "Ece profiller");
+  assert.equal(eceSees.length, 2, "Ece kendini ve eşini görmeli");
+  assert.ok(eceSees.every((p) => p.couple_id === state.coupleId));
+  const yabanciSees = ok(await yabanci.db.from("profiles").select("id"), "Yabancı profiller");
+  assert.equal(yabanciSees.length, 1, "Yabancı yalnızca kendini görmeli");
+
+  const status = ok(await ece.db.rpc("my_couple_status"), "durum");
+  assert.equal(status.ended_at, null);
+  assert.equal(status.partner_name, can.name);
+});
+
+test("4. Takvim: tekrarlayan etkinlik, saat kuralı, yabancı erişemez", async () => {
+  const id = crypto.randomUUID();
+  ok(
+    await ece.db.from("events").insert({
+      id, title: "Pazar kahvaltısı", event_date: today(), start_time: "10:00", end_time: "11:30",
+      repeat: "weekly", countdown: true,
+    }),
+    "etkinlik ekle",
+  );
+  const canSees = ok(await can.db.from("events").select("*").eq("id", id).single(), "Can etkinliği okur");
+  assert.equal(canSees.repeat, "weekly");
+  assert.equal(canSees.created_by, ece.id);
+
+  const badTime = await ece.db.from("events").insert({ title: "Hatalı", event_date: today(), start_time: "20:00", end_time: "19:00" });
+  assert.ok(badTime.error, "bitiş başlangıçtan önce olamaz");
+
+  assert.equal(ok(await yabanci.db.from("events").select("id"), "Yabancı").length, 0);
+  ok(await yabanci.db.from("events").update({ title: "HACK" }).eq("id", id), "Yabancı güncelleme denemesi");
+  const after = ok(await ece.db.from("events").select("title").eq("id", id).single(), "kontrol");
+  assert.equal(after.title, "Pazar kahvaltısı");
+  state.eventId = id;
+});
+
+test("5. Listeler: madde ekleme, işaretleyeni sunucu yazar, yabancı ekleyemez", async () => {
+  const listId = crypto.randomUUID();
+  ok(await can.db.from("lists").insert({ id: listId, title: "Market", emoji: "🛒" }), "liste");
+  ok(await can.db.from("list_items").insert([{ list_id: listId, text: "Süt" }, { list_id: listId, text: "Ekmek" }]), "maddeler");
+  const items = ok(await ece.db.from("list_items").select("*").eq("list_id", listId), "Ece maddeleri okur");
+  assert.equal(items.length, 2);
+
+  const milk = items.find((i) => i.text === "Süt");
+  ok(await ece.db.from("list_items").update({ done: true }).eq("id", milk.id), "işaretle");
+  const stamped = ok(await can.db.from("list_items").select("done, done_by, done_at").eq("id", milk.id).single(), "kontrol");
+  assert.equal(stamped.done, true);
+  assert.equal(stamped.done_by, ece.id, "işaretleyen Ece olmalı");
+  assert.ok(stamped.done_at);
+
+  const intrude = await yabanci.db.from("list_items").insert({ list_id: listId, text: "Sızma" });
+  assert.ok(intrude.error, "yabancı başkasının listesine madde ekleyememeli");
+
+  ok(await can.db.from("lists").delete().eq("id", listId), "listeyi sil");
+  const left = ok(await ece.db.from("list_items").select("id").eq("list_id", listId), "maddeler de silinir");
+  assert.equal(left.length, 0);
+});
+
+test("6. Canlı senkron: Ece not bırakınca Can anında görür", async () => {
+  const received = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("8 sn içinde canlı olay gelmedi")), 8000);
+    const channel = can.db
+      .channel(`e2e-notes-${run}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "notes" }, (payload) => {
+        clearTimeout(timer);
+        resolve(payload.new);
+      })
+      // "SUBSCRIBED" kanalın açıldığını söyler; veritabanı aboneliği ayrıca "Subscribed to PostgreSQL" ile gelir.
+      .on("system", {}, async (msg) => {
+        if (msg.extension === "postgres_changes" && msg.status === "ok" && !state.noteSent) {
+          state.noteSent = true;
+          ok(await ece.db.from("notes").insert({ body: "Akşam yemeği bende ❤️" }), "not");
+        }
+      })
+      .subscribe();
+    state.channel = channel;
+  });
+  const note = await received;
+  assert.equal(note.body, "Akşam yemeği bende ❤️");
+  assert.equal(note.author_id, ece.id);
+  await can.db.removeChannel(state.channel);
+});
+
+test("7. Biz: ruh hâli, öpücük ve notlarda kurallar", async () => {
+  const badMood = await ece.db.from("moods").insert({ mood: "kizgin" });
+  assert.ok(badMood.error, "listede olmayan ruh hâli reddedilmeli");
+  ok(await ece.db.from("moods").insert({ mood: "ozledim", note: "Toplantılar bitmedi" }), "ruh hâli");
+  ok(await can.db.from("kisses").insert({}), "öpücük");
+
+  const fake = await can.db.from("notes").insert({ body: "sahte", author_id: ece.id });
+  assert.ok(fake.error, "başkası adına not yazılamamalı");
+
+  const eceNote = ok(await can.db.from("notes").select("id").eq("author_id", ece.id).single(), "Ece'nin notu");
+  ok(await can.db.from("notes").delete().eq("id", eceNote.id), "Can, Ece'nin notunu silmeyi dener");
+  const still = ok(await ece.db.from("notes").select("id").eq("id", eceNote.id), "kontrol");
+  assert.equal(still.length, 1, "başkasının notu silinememeli");
+
+  const strangerKiss = await yabanci.db.from("kisses").insert({});
+  assert.ok(strangerKiss.error, "eşi olmayan öpücük gönderememeli");
+});
+
+test("8. Bildirim jetonu: kaydedilir ama kimse doğrudan okuyamaz", async () => {
+  ok(await can.db.rpc("register_push_token", { p_token: `ExponentPushToken[e2e-${run}]`, p_platform: "ios" }), "jeton");
+  assert.equal(ok(await can.db.from("push_tokens").select("*"), "okuma").length, 0);
+  const bad = await can.db.rpc("register_push_token", { p_token: "gecersiz", p_platform: "ios" });
+  assert.ok(bad.error, "geçersiz biçimdeki jeton reddedilmeli");
+  ok(await can.db.rpc("unregister_push_token", { p_token: `ExponentPushToken[e2e-${run}]` }), "jeton sil");
+});
+
+test("9. Birliktelik tarihi: biri girer, diğeri görür", async () => {
+  ok(await ece.db.from("couples").update({ anniversary: "2021-02-14" }).eq("id", state.coupleId), "tarih");
+  const c = ok(await can.db.from("couples").select("anniversary").single(), "Can okur");
+  assert.equal(c.anniversary, "2021-02-14");
+});
+
+test("10. Fotoğraf ve anılar: yalnızca çift erişir", async () => {
+  const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+  const photoPath = `${state.coupleId}/anilar/e2e-${run}.jpg`;
+  ok(await ece.db.storage.from("ikimiz").upload(photoPath, bytes, { contentType: "image/jpeg" }), "yükleme");
+
+  const wrongFolder = await ece.db.storage.from("ikimiz").upload(`${crypto.randomUUID()}/anilar/x.jpg`, bytes, { contentType: "image/jpeg" });
+  assert.ok(wrongFolder.error, "başka çiftin klasörüne yüklenememeli");
+
+  const signed = ok(await can.db.storage.from("ikimiz").createSignedUrl(photoPath, 60), "Can imzalı adres alır");
+  const res = await fetch(signed.signedUrl);
+  assert.equal(res.status, 200);
+  assert.equal((await res.arrayBuffer()).byteLength, bytes.length);
+
+  const strangerUrl = await yabanci.db.storage.from("ikimiz").createSignedUrl(photoPath, 60);
+  assert.ok(strangerUrl.error, "yabancı fotoğrafa erişememeli");
+
+  const memId = crypto.randomUUID();
+  ok(
+    await ece.db.from("memories").insert({ id: memId, title: "İlk buluşma", memory_date: "2021-02-14", photo_path: photoPath, is_milestone: true }),
+    "anı",
+  );
+  const outside = await ece.db.from("memories").insert({ title: "Hatalı", memory_date: "2021-02-14", photo_path: `${crypto.randomUUID()}/anilar/y.jpg` });
+  assert.ok(outside.error, "anı başka çiftin fotoğrafını gösteremez");
+  assert.equal(ok(await can.db.from("memories").select("id").eq("is_milestone", true), "İlklerimiz").length, 1);
+  assert.equal(ok(await yabanci.db.from("memories").select("id"), "Yabancı").length, 0);
+  state.memoryId = memId;
+  state.photoPath = photoPath;
+});
+
+test("11. Verilerimi indir: tüm ortak veri dosyada", async () => {
+  const data = ok(await ece.db.rpc("export_my_data"), "indir");
+  assert.equal(data.profil.ad, ece.name);
+  assert.equal(data.es, can.name);
+  assert.equal(data.cift.birliktelik_tarihi, "2021-02-14");
+  assert.equal(data.etkinlikler.length, 1);
+  assert.equal(data.notlar.length, 1);
+  assert.equal(data.ruh_halleri.length, 1);
+  assert.equal(data.opucukler.aldigim, 1);
+  assert.equal(data.anilar.length, 1);
+});
+
+test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", async () => {
+  ok(await ece.db.rpc("leave_couple"), "bitir");
+  assert.equal(ok(await ece.db.from("notes").select("id"), "Ece notlar").length, 0, "bitmiş çiftin verisi görünmemeli");
+  assert.equal(ok(await can.db.from("events").select("id"), "Can etkinlikler").length, 0);
+
+  const canStatus = ok(await can.db.rpc("my_couple_status"), "Can durum");
+  assert.ok(canStatus.ended_at);
+  assert.equal(canStatus.ended_by_me, false);
+  assert.equal(canStatus.can_restore, false);
+  const canRestore = await can.db.rpc("restore_couple");
+  assert.match(canRestore.error?.message ?? "", /yalnızca bitiren/i);
+
+  const exported = ok(await can.db.rpc("export_my_data"), "bitmişken indirme");
+  assert.equal(exported.notlar.length, 1, "bitmiş çiftte de veriler indirilebilmeli");
+
+  ok(await ece.db.from("profiles").update({ display_name: "Ece Test 2" }).eq("id", ece.id), "bitmişken ad değiştirme");
+
+  ok(await ece.db.rpc("restore_couple"), "geri al");
+  assert.equal(ok(await ece.db.from("notes").select("id"), "geri alındı").length, 1);
+});
+
+test("13. Davet kodu deneme sınırı", async () => {
+  let last;
+  for (let i = 0; i < 11; i++) last = ok(await yabanci.db.rpc("join_with_code", { invite_code: "AAAAAA" }), `deneme ${i + 1}`);
+  assert.match(last.error, /çok fazla/i);
+});
+
+test("14. Hesap silme: kişisel içerik gider, ortak içerik eşine kalır", async () => {
+  // Fotoğraf uygulamada anı silinirken depodan silinir; testte elle temizle.
+  ok(await ece.db.from("memories").delete().eq("id", state.memoryId), "anı sil");
+  ok(await ece.db.storage.from("ikimiz").remove([state.photoPath]), "fotoğraf sil");
+
+  ok(await ece.db.rpc("delete_my_account"), "Ece hesabını siler");
+  ece.id = null;
+  const canStatus = ok(await can.db.rpc("my_couple_status"), "Can durum");
+  assert.equal(canStatus.ended_reason, "account_deleted");
+  const data = ok(await can.db.rpc("export_my_data"), "Can indirir");
+  assert.equal(data.notlar.length, 0, "Ece'nin notu silinmeli");
+  assert.equal(data.ruh_halleri.length, 0, "Ece'nin ruh hâli silinmeli");
+  assert.equal(data.etkinlikler.length, 1, "Ece'nin eklediği ortak plan Can'a kalmalı");
+
+  const relogin = await newClient().auth.signInWithPassword({ email: ece.email, password: PASSWORD });
+  assert.ok(relogin.error, "silinen hesapla giriş yapılamamalı");
+
+  ok(await can.db.rpc("delete_my_account"), "Can hesabını siler");
+  can.id = null;
+  ok(await yabanci.db.rpc("delete_my_account"), "Yabancı hesabını siler");
+  yabanci.id = null;
+});

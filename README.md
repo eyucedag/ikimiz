@@ -14,7 +14,14 @@ Bir çiftin günlük hayatını birlikte düzenleyip anılarını biriktirdiği 
 ```bash
 npx expo start      # geliştirme sunucusu
 npm run typecheck   # tip kontrolü
+npx expo lint       # lint
+npm run test:unit   # birim testleri (tarih, tekrar, geri sayım)
+npm run test:e2e    # uçtan uca: gerçek Supabase'e 3 test kullanıcısıyla bağlanır,
+                    # tüm özellikleri ve erişim kurallarını dener, sonunda hesapları siler
 ```
+
+`test:e2e` için `.env` dolu ve Supabase'de e-posta doğrulaması kapalı olmalı.
+Bir vekil sunucu (proxy) arkasındaysanız `NODE_USE_ENV_PROXY=1 npm run test:e2e`.
 
 ## Yapı
 

@@ -35,7 +35,9 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "typecheck": "tsc --noEmit",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "test:unit": "TZ=Europe/Berlin node --test tests/unit.test.cjs && TZ=Europe/Istanbul node --test tests/unit.test.cjs",
+    "test:e2e": "node --test --test-concurrency=1 tests/e2e.test.cjs"
   },
   "private": true
 }
