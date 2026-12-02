@@ -34,6 +34,7 @@ export type Profile = {
   couple_id: string | null;
   avatar_path: string | null;
   timezone: string | null;
+  notification_prefs: Record<string, boolean | string>;
   created_at: string;
 };
 
@@ -87,6 +88,7 @@ export type CalendarEvent = {
   end_time: string | null;
   repeat: "none" | "daily" | "weekly" | "monthly" | "yearly";
   countdown: boolean;
+  reminder_minutes: 15 | 60 | 1440 | null;
   created_at: string;
 };
 
@@ -108,6 +110,8 @@ export type ListItem = {
   done: boolean;
   done_by: string | null;
   done_at: string | null;
+  assigned_to: string | null;
+  due_date: string | null;
   created_at: string;
 };
 
@@ -131,6 +135,7 @@ export type Kiss = {
   couple_id: string;
   sender_id: string;
   created_at: string;
+  kind: "kiss" | "hug" | "miss" | "thinking";
 };
 
 export type Couple = {
@@ -149,5 +154,14 @@ export type Memory = {
   memory_date: string;
   photo_path: string | null;
   is_milestone: boolean;
+  created_at: string;
+};
+
+export type Idea = {
+  id: string;
+  couple_id: string;
+  created_by: string | null;
+  text: string;
+  emoji: string;
   created_at: string;
 };

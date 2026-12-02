@@ -1,6 +1,6 @@
 import * as Notifications from "expo-notifications";
 
-import { supabase, type CalendarEvent, type Couple } from "@/lib/supabase";
+import { supabase, type Couple } from "@/lib/supabase";
 
 /*
  * Özel gün hatırlatmaları: telefonda zamanlanmış yerel bildirimler.
@@ -8,22 +8,38 @@ import { supabase, type CalendarEvent, type Couple } from "@/lib/supabase";
  * Her açılışta / değişiklikte önümüzdeki 60 gün yeniden planlanır.
  */
 
-import { computeReminders, REMINDER_PREFIX as PREFIX } from "@/lib/reminders";
+import { isOn, type Prefs } from "@/lib/notificationPrefs";
+import {
+  computeReminders,
+  REMINDER_PREFIX as PREFIX,
+  type ReminderEvent,
+} from "@/lib/reminders";
 
 const WEEKLY_ID = "haftalik-ozet";
 
 /** Bu çiftin özel günlerini ve haftalık özet hatırlatmasını telefona yeniden planlar. */
 export async function rescheduleSpecialDays() {
-  const [{ data: couple }, { data: events }] = await Promise.all([
+  const { data: auth } = await supabase.auth.getUser();
+  const [{ data: couple }, { data: events }, { data: me }] = await Promise.all([
     supabase.from("couples").select("*").maybeSingle(),
     supabase
       .from("events")
-      .select("id, title, event_date, repeat, countdown")
-      .eq("countdown", true),
+      .select(
+        "id, title, event_date, repeat, countdown, start_time, reminder_minutes",
+      )
+      .or("countdown.eq.true,reminder_minutes.not.is.null"),
+    supabase
+      .from("profiles")
+      .select("notification_prefs")
+      .eq("id", auth.user?.id ?? "")
+      .maybeSingle(),
   ]);
+  const prefs = (me?.notification_prefs ?? {}) as Prefs;
   const reminders = computeReminders(
     (couple as Couple | null)?.anniversary ?? null,
-    (events ?? []) as CalendarEvent[],
+    (events ?? []) as ReminderEvent[],
+    new Date(),
+    { special: isOn(prefs, "special"), reminder: isOn(prefs, "reminder") },
   );
 
   // Eskileri temizle (yalnızca bizim planladıklarımız).
@@ -50,8 +66,12 @@ export async function rescheduleSpecialDays() {
     });
   }
 
-  // Her pazar 20:00 haftalık özet (1 = Pazar)
-  if (!scheduled.some((n) => n.identifier === WEEKLY_ID)) {
+  // Her pazar 20:00 haftalık özet (1 = Pazar); tercih kapalıysa kaldır.
+  const hasWeekly = scheduled.some((n) => n.identifier === WEEKLY_ID);
+  if (!isOn(prefs, "weekly")) {
+    if (hasWeekly)
+      await Notifications.cancelScheduledNotificationAsync(WEEKLY_ID);
+  } else if (!hasWeekly) {
     await Notifications.scheduleNotificationAsync({
       identifier: WEEKLY_ID,
       content: {

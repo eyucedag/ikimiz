@@ -1,5 +1,5 @@
 import { addDays, fromISODate, toISODate } from "@/lib/dates";
-import { daysBetween, nextOccurrence } from "@/lib/recurrence";
+import { daysBetween, nextOccurrence, occursOn } from "@/lib/recurrence";
 import type { CalendarEvent } from "@/lib/supabase";
 
 /* Özel gün hatırlatmalarının saf hesabı (test edilebilir; bildirim paketine bağlı değil). */
@@ -19,14 +19,19 @@ function at(iso: string, hour: number, minute = 0): Date {
 }
 
 /** Saf hesap (test edilebilir): önümüzdeki günlerdeki hatırlatmalar. */
+export type ReminderEvent = Pick<
+  CalendarEvent,
+  "id" | "title" | "event_date" | "repeat" | "countdown" | "start_time"
+> & { reminder_minutes?: number | null };
+
 export function computeReminders(
   anniversary: string | null,
-  events: Pick<
-    CalendarEvent,
-    "id" | "title" | "event_date" | "repeat" | "countdown"
-  >[],
+  events: ReminderEvent[],
   now = new Date(),
+  opts: { special?: boolean; reminder?: boolean } = {},
 ): Reminder[] {
+  const special = opts.special !== false;
+  const reminder = opts.reminder !== false;
   const today = toISODate(now);
   const horizon = addDays(today, HORIZON_DAYS);
   const list: Reminder[] = [];
@@ -42,7 +47,7 @@ export function computeReminders(
       list.push({ id: PREFIX + id, at: when, title, body });
   };
 
-  if (anniversary) {
+  if (special && anniversary) {
     const next = nextOccurrence(
       { event_date: anniversary, repeat: "yearly" },
       today,
@@ -85,7 +90,7 @@ export function computeReminders(
   }
 
   for (const e of events) {
-    if (!e.countdown) continue;
+    if (!special || !e.countdown) continue;
     const next = nextOccurrence(e, today);
     if (!next) continue;
     add(
@@ -102,6 +107,48 @@ export function computeReminders(
       `🎉 Bugün: ${e.title}`,
       "Beklenen gün geldi!",
     );
+  }
+
+  // Plan hatırlatıcıları: her plan için sonraki en fazla 7 tekrar
+  if (reminder) {
+    for (const e of events) {
+      if (!e.reminder_minutes) continue;
+      let found = 0;
+      for (
+        let iso = today;
+        iso <= horizon && found < 7;
+        iso = addDays(iso, 1)
+      ) {
+        if (!occursOn(e, iso)) continue;
+        found++;
+        let when: Date;
+        let body: string;
+        if (e.start_time) {
+          const [h, m] = e.start_time.split(":").map(Number);
+          when = at(iso, h, m);
+          when = new Date(when.getTime() - e.reminder_minutes * 60_000);
+          body =
+            e.reminder_minutes === 15
+              ? `15 dakika sonra · ${e.start_time.slice(0, 5)}`
+              : e.reminder_minutes === 60
+                ? `1 saat sonra · ${e.start_time.slice(0, 5)}`
+                : `Yarın ${e.start_time.slice(0, 5)}`;
+        } else if (e.reminder_minutes === 1440) {
+          when = at(addDays(iso, -1), 20);
+          body = "Yarın (tüm gün)";
+        } else {
+          when = at(iso, 9);
+          body = "Bugün (tüm gün)";
+        }
+        if (when > now)
+          list.push({
+            id: `${PREFIX}hatirlat-${e.id}-${iso}`,
+            at: when,
+            title: `⏰ ${e.title}`,
+            body,
+          });
+      }
+    }
   }
 
   return list

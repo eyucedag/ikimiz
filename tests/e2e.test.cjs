@@ -278,6 +278,50 @@ test("11b. Sayfalı yükleme sorguları ve uzak mesafe modu", async () => {
   assert.ok(bad.error, "geçersiz saat dilimi reddedilmeli");
 });
 
+test("11c. Hatırlatıcı, görev atama, çark, jestler, bildirim tercihleri", async () => {
+  // Plan hatırlatıcısı: yalnızca 15 / 60 / 1440 dk
+  const ev = crypto.randomUUID();
+  ok(await ece.db.from("events").insert({ id: ev, title: "Doktor", event_date: today(), start_time: "18:00", reminder_minutes: 60 }), "hatırlatmalı plan");
+  const badReminder = await ece.db.from("events").insert({ title: "x", event_date: today(), reminder_minutes: 30 });
+  assert.ok(badReminder.error, "30 dk geçersiz");
+
+  // Görev atama: eşe atanır, son tarih; yabancıya atanamaz
+  const listId = crypto.randomUUID();
+  ok(await ece.db.from("lists").insert({ id: listId, title: "Ev işleri" }), "liste");
+  const itemId = crypto.randomUUID();
+  ok(await ece.db.from("list_items").insert({ id: itemId, list_id: listId, text: "Çöpü at", assigned_to: can.id, due_date: today() }), "görev");
+  const mine = ok(await can.db.from("list_items").select("text, due_date").eq("assigned_to", can.id).eq("done", false), "Can'ın görevleri");
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].text, "Çöpü at");
+  const stranger = await ece.db.from("list_items").update({ assigned_to: yabanci.id }).eq("id", itemId);
+  assert.match(stranger.error?.message ?? "", /yalnızca sana ya da eşine/i);
+
+  // Çark fikirleri: ikisi de görür, yabancı göremez
+  ok(await can.db.from("ideas").insert([{ text: "Film gecesi", emoji: "🎬" }, { text: "Piknik", emoji: "🧺" }]), "fikirler");
+  assert.equal(ok(await ece.db.from("ideas").select("id"), "Ece fikirler").length, 2);
+  assert.equal(ok(await yabanci.db.from("ideas").select("id"), "Yabancı").length, 0);
+
+  // Jestler: dört tür; bilinmeyen tür reddedilir
+  for (const kind of ["hug", "miss", "thinking"]) ok(await ece.db.from("kisses").insert({ kind }), kind);
+  assert.ok((await ece.db.from("kisses").insert({ kind: "tokat" })).error, "bilinmeyen jest");
+  const kinds = ok(await can.db.from("kisses").select("kind"), "jestler").map((k) => k.kind);
+  for (const kind of ["kiss", "hug", "miss", "thinking"]) assert.ok(kinds.includes(kind), kind);
+
+  // Bildirim tercihleri: kaydedilir; nesne olmayan değer reddedilir
+  ok(await can.db.from("profiles").update({ notification_prefs: { mood: false, quiet_start: "23:00", quiet_end: "08:00" } }).eq("id", can.id), "tercihler");
+  const prefs = ok(await can.db.from("profiles").select("notification_prefs").eq("id", can.id).single(), "okuma");
+  assert.equal(prefs.notification_prefs.mood, false);
+  assert.ok((await can.db.from("profiles").update({ notification_prefs: [1, 2] }).eq("id", can.id)).error, "dizi reddedilmeli");
+
+  // Bildirim gönderimi asıl işlemi bozmaz (tanınmayan saat dilimi + sessiz saat)
+  ok(await can.db.from("profiles").update({ timezone: "Mars/Olympus" }).eq("id", can.id), "garip saat dilimi");
+  ok(await ece.db.from("notes").insert({ body: "Bildirim hatası notu bozmamalı" }), "not yine kaydedilir");
+  ok(await can.db.from("profiles").update({ timezone: "Europe/Istanbul", notification_prefs: {} }).eq("id", can.id), "geri al");
+
+  ok(await ece.db.from("lists").delete().eq("id", listId), "temizlik");
+  ok(await ece.db.from("events").delete().eq("id", ev), "temizlik");
+});
+
 test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", async () => {
   ok(await ece.db.rpc("leave_couple"), "bitir");
   assert.equal(ok(await ece.db.from("notes").select("id"), "Ece notlar").length, 0, "bitmiş çiftin verisi görünmemeli");
@@ -291,12 +335,12 @@ test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", 
   assert.match(canRestore.error?.message ?? "", /yalnızca bitiren/i);
 
   const exported = ok(await can.db.rpc("export_my_data"), "bitmişken indirme");
-  assert.equal(exported.notlar.length, 1, "bitmiş çiftte de veriler indirilebilmeli");
+  assert.ok(exported.notlar.length >= 1, "bitmiş çiftte de veriler indirilebilmeli");
 
   ok(await ece.db.from("profiles").update({ display_name: "Ece Test 2" }).eq("id", ece.id), "bitmişken ad değiştirme");
 
   ok(await ece.db.rpc("restore_couple"), "geri al");
-  assert.equal(ok(await ece.db.from("notes").select("id"), "geri alındı").length, 1);
+  assert.ok(ok(await ece.db.from("notes").select("id"), "geri alındı").length >= 1);
 });
 
 test("13. Davet kodu deneme sınırı", async () => {

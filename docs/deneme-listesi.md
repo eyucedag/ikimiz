@@ -33,6 +33,8 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] "Geri sayım kartı" açık etkinlik Bugün'de "X gün" kartı olarak çıkıyor
 - [ ] Düzenle / sil çalışıyor; eşin telefonunda da anında değişiyor
 - [ ] Eşin plan eklediğinde bildirim geliyor (uygulama açıkken/arka plandayken)
+- [ ] Hatırlatma "15 dk önce" seçilen saatli plan için 15 dk önce bildirim geliyor (iki telefonda da)
+- [ ] Tüm gün plan + "1 gün önce" → önceki akşam 20:00'de bildirim
 
 ## 5. Listeler
 - [ ] Emojili liste oluşturuluyor ve açılıyor
@@ -40,10 +42,15 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] İşaretlenen maddede kimin işaretlediği yazıyor ("Sen" / eşin adı)
 - [ ] "Temizle" tamamlananları siliyor; "Listeyi sil" çalışıyor
 - [ ] Eşin telefonunda değişiklikler birkaç saniye içinde görünüyor
+- [ ] Maddeye basılı tut → seçenekler: Kime (Ben/eşin/Kimse), Son gün (Bugün/Yarın/Hafta sonu/elle), Sil
+- [ ] Eşine görev atayınca eşine bildirim gidiyor; Bugün'de "Görevlerin" bölümünde görünüyor
+- [ ] Son tarihi geçmiş görev kırmızı görünüyor
 
 ## 6. Biz
 - [ ] Ruh hâli seç + kısa not → iki taraf da görüyor; eşine bildirim gidiyor
-- [ ] 💋 dokununca animasyon, sayaç artıyor; eşine bildirim gidiyor (art arda basınca tek bildirim)
+- [ ] Jestler (💋 🤗 🥺 💭): dokununca animasyon, sayaç artıyor; eşine türüne göre bildirim gidiyor (aynı jesti art arda basınca tek bildirim)
+- [ ] 🎡 Ne yapsak?: hazır fikirlerle başla, fikir ekle/sil (basılı tut), Çevir → çark işaretçinin gösterdiği fikirde duruyor
+- [ ] Çıkan fikirde "Yaptık! Anı olarak kaydet" → anı formu başlık dolu açılıyor
 - [ ] Not bırak → eşinde görünüyor ve bildirim geliyor; kendi notunu basılı tutup silebiliyorsun
 - [ ] Bildirime dokununca ilgili sekme açılıyor
 
@@ -61,6 +68,8 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] Profil fotoğrafı ve çift fotoğrafı seç/değiştir/kaldır; Biz ve Bugün'de görünüyor
 - [ ] Birliktelik tarihi (GG.AA.YYYY); gelecek tarih reddediliyor
 - [ ] "Verilerimi indir" → paylaşma menüsü, JSON dosyası kaydedilebiliyor
+- [ ] Bildirim ayarları: bir türü kapat → eşin o türü gönderince bildirim gelmiyor
+- [ ] Sessiz saatler (ör. şu an dahil) → eşinden bildirim gelmiyor; kapatınca geliyor
 
 ## 9. Eşleşmeyi bitirme ve hesap silme (en sona bırak!)
 - [ ] Eşleşmeyi bitir → ikisi de eşleşme ekranına düşüyor; bitirenin ekranında "Geri al" var, diğerinde yok

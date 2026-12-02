@@ -23,6 +23,13 @@ import { deleteRows, insertRow, updateRow } from "@/lib/db";
 import { REPEAT_OPTIONS, type Repeat } from "@/lib/recurrence";
 import type { CalendarEvent } from "@/lib/supabase";
 
+const REMINDER_OPTIONS: { value: 15 | 60 | 1440 | null; label: string }[] = [
+  { value: null, label: "Yok" },
+  { value: 15, label: "15 dk önce" },
+  { value: 60, label: "1 saat önce" },
+  { value: 1440, label: "1 gün önce" },
+];
+
 function confirmDelete(recurring: boolean): Promise<boolean> {
   const message = recurring
     ? "Bu tekrarlayan etkinliğin tüm tekrarları ikiniz için de silinecek."
@@ -79,6 +86,9 @@ function EventForm({
   const [note, setNote] = useState(initial?.note ?? "");
   const [repeat, setRepeat] = useState<Repeat>(initial?.repeat ?? "none");
   const [countdown, setCountdown] = useState(initial?.countdown ?? false);
+  const [reminderMinutes, setReminderMinutes] = useState<15 | 60 | 1440 | null>(
+    initial?.reminder_minutes ?? null,
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -106,6 +116,7 @@ function EventForm({
       note: note.trim() || null,
       repeat,
       countdown,
+      reminder_minutes: reminderMinutes,
     };
     setSaving(true);
     const { error } = initial
@@ -205,6 +216,43 @@ function EventForm({
           <Text style={styles.hint}>
             Değişiklikler bu etkinliğin tüm tekrarlarına uygulanır.
           </Text>
+        ) : null}
+      </View>
+
+      <View style={{ gap: 6 }}>
+        <Text style={styles.label}>Hatırlatma</Text>
+        <View style={styles.chips}>
+          {REMINDER_OPTIONS.map((o) => (
+            <Pressable
+              key={String(o.value)}
+              onPress={() => setReminderMinutes(o.value)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: reminderMinutes === o.value }}
+              style={[
+                styles.chip,
+                reminderMinutes === o.value && styles.chipOn,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  reminderMinutes === o.value && styles.chipTextOn,
+                ]}
+              >
+                {o.label}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        {reminderMinutes && !start.trim() ? (
+          <Text style={styles.hint}>
+            {reminderMinutes === 1440
+              ? "Tüm gün planlarda bir önceki akşam 20:00'de hatırlatılır."
+              : "Tüm gün planlarda o sabah 09:00'da hatırlatılır."}
+          </Text>
+        ) : null}
+        {reminderMinutes ? (
+          <Text style={styles.hint}>İkinizin telefonunda da hatırlatılır.</Text>
         ) : null}
       </View>
 

@@ -118,6 +118,14 @@ function RootNavigator() {
             name="ilklerimiz"
             options={{ ...pushedHeader, title: "🌟 İlklerimiz" }}
           />
+          <Stack.Screen
+            name="ne-yapsak"
+            options={{ ...pushedHeader, title: "🎡 Ne yapsak?" }}
+          />
+          <Stack.Screen
+            name="bildirimler"
+            options={{ ...pushedHeader, title: "Bildirim ayarları" }}
+          />
         </Stack.Protected>
       </Stack>
     </>

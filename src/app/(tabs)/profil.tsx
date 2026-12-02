@@ -153,6 +153,12 @@ export default function ProfilEkrani() {
         />
       </Card>
 
+      <Button
+        title="🔔 Bildirim ayarları"
+        variant="secondary"
+        onPress={() => router.push("/bildirimler")}
+      />
+
       <AccountCard />
 
       <Button title="Çıkış yap" variant="secondary" onPress={signOut} />

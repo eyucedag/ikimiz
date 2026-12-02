@@ -75,7 +75,7 @@ export function WeeklySummary({
     {
       emoji: "💋",
       value: summary.kissesSent + summary.kissesReceived,
-      label: "öpücük",
+      label: "jest",
     },
     { emoji: "💌", value: summary.notes, label: "not" },
     { emoji: "📅", value: summary.plans, label: "yeni plan" },
@@ -102,7 +102,7 @@ export function WeeklySummary({
         ))}
       </View>
       <Text style={styles.line}>
-        Sen {summary.kissesSent} öpücük gönderdin, {partnerName}{" "}
+        Sen {summary.kissesSent} jest gönderdin, {partnerName}{" "}
         {summary.kissesReceived}.
       </Text>
       {summary.myMood || summary.partnerMood ? (

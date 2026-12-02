@@ -128,3 +128,25 @@ export function formatFullDate(iso: string): string {
   const d = fromISODate(iso);
   return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
+
+/** Görev son tarihi etiketi: "Bugün", "Yarın", "Dün", "12 Ara"; geçmişse overdue = true. */
+export function dueLabel(
+  due: string,
+  today = todayISO(),
+): { text: string; overdue: boolean } {
+  const overdue = due < today;
+  if (due === today) return { text: "Bugün", overdue };
+  if (due === addDays(today, 1)) return { text: "Yarın", overdue };
+  if (due === addDays(today, -1)) return { text: "Dün", overdue };
+  const d = fromISODate(due);
+  return {
+    text: `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`,
+    overdue,
+  };
+}
+
+/** Bu haftanın (ya da bugün pazarsa bugünün) cumartesisi. */
+export function nextSaturday(today = todayISO()): string {
+  const day = fromISODate(today).getDay(); // 0 = Pazar
+  return day === 0 ? today : addDays(today, (6 - day + 7) % 7);
+}

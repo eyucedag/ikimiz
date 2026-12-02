@@ -11,6 +11,16 @@ type Result = { error: string | null };
 
 const listeners = new Map<string, Set<() => void>>();
 
+// Bu cihazdan son birkaç saniyede değiştirilen satırlar (kendi değişikliğimize bildirim gösterme)
+const recentLocal = new Map<string, number>();
+function rememberLocal(id: unknown) {
+  if (typeof id === "string") recentLocal.set(id, Date.now());
+}
+export function isRecentLocalChange(id: string, withinMs = 10_000) {
+  const t = recentLocal.get(id);
+  return t !== undefined && Date.now() - t < withinMs;
+}
+
 function changed(table: string) {
   listeners.get(table)?.forEach((l) => l());
 }
@@ -34,6 +44,7 @@ export async function insertRow(
   table: string,
   row: Record<string, unknown>,
 ): Promise<Result> {
+  rememberLocal(row.id);
   const { error } = await supabase.from(table).insert(row);
   return done(table, error);
 }
@@ -43,6 +54,7 @@ export async function updateRow(
   id: string,
   patch: Record<string, unknown>,
 ): Promise<Result> {
+  rememberLocal(id);
   const { error } = await supabase.from(table).update(patch).eq("id", id);
   return done(table, error);
 }

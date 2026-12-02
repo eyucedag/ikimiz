@@ -9,7 +9,13 @@ import { WeeklySummary } from "@/components/WeeklySummary";
 import { EventRow, sortEvents } from "@/components/EventRow";
 import { Body, Button, colors, Screen, Title } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
-import { addDays, formatLongDate, timeAgo, todayISO } from "@/lib/dates";
+import {
+  addDays,
+  dueLabel,
+  formatLongDate,
+  timeAgo,
+  todayISO,
+} from "@/lib/dates";
 import { moodInfo } from "@/lib/moods";
 import { agoText, occursOn } from "@/lib/recurrence";
 import type {
@@ -81,6 +87,13 @@ export default function BugunEkrani() {
     );
   const todays = sortEvents(events.filter((e) => occursOn(e, today)));
   const tomorrowCount = events.filter((e) => occursOn(e, tomorrow)).length;
+
+  // Bana atanmış açık görevler (son tarihi olanlar önce)
+  const { rows: myTasks } = useCoupleTable<ListItem>("list_items", {
+    orderBy: "due_date",
+    match: { assigned_to: profile?.id ?? "", done: "false" },
+    limit: 20,
+  });
 
   const openLists = useMemo(() => {
     const counts = new Map<string, number>();
@@ -210,6 +223,50 @@ export default function BugunEkrani() {
         />
       </Section>
 
+      {myTasks.length > 0 && (
+        <Section
+          title="Görevlerin"
+          action="Listeler"
+          onAction={() => router.push("/listeler")}
+        >
+          {myTasks.slice(0, 5).map((t) => {
+            const due = t.due_date ? dueLabel(t.due_date, today) : null;
+            const list = lists.find((l) => l.id === t.list_id);
+            return (
+              <Pressable
+                key={t.id}
+                accessibilityRole="button"
+                onPress={() =>
+                  router.push({
+                    pathname: "/liste/[id]",
+                    params: { id: t.list_id },
+                  })
+                }
+                style={({ pressed }) => [
+                  styles.listRow,
+                  pressed && { opacity: 0.7 },
+                ]}
+              >
+                <Text style={{ fontSize: 18 }}>{list?.emoji ?? "📝"}</Text>
+                <Text style={styles.listTitle} numberOfLines={1}>
+                  {t.text}
+                </Text>
+                {due ? (
+                  <Text
+                    style={[
+                      styles.taskDue,
+                      due.overdue && { color: colors.danger },
+                    ]}
+                  >
+                    {due.text}
+                  </Text>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </Section>
+      )}
+
       <Section
         title="Açık listeler"
         action="Tümü"
@@ -268,6 +325,7 @@ function Section({
 }
 
 const styles = StyleSheet.create({
+  taskDue: { fontSize: 13, fontWeight: "700", color: colors.muted },
   header: { flexDirection: "row", alignItems: "center", gap: 12 },
   couplePhoto: {
     width: 64,

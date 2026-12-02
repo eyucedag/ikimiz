@@ -68,6 +68,14 @@ export default function BizEkrani() {
           <Text style={{ fontSize: 28 }}>🌟</Text>
           <Text style={styles.tileTitle}>İlklerimiz</Text>
         </Pressable>
+        <Pressable
+          onPress={() => router.push("/ne-yapsak")}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.tile, pressed && { opacity: 0.8 }]}
+        >
+          <Text style={{ fontSize: 28 }}>🎡</Text>
+          <Text style={styles.tileTitle}>Ne yapsak?</Text>
+        </Pressable>
       </View>
       <MoodCard
         me={me}
@@ -229,64 +237,103 @@ function MoodSlot({
 // Öpücük
 // ---------------------------------------------------------------------------
 
+const GESTURES: {
+  kind: Kiss["kind"];
+  emoji: string;
+  label: string;
+  verb: string;
+}[] = [
+  { kind: "kiss", emoji: "💋", label: "Öpücük", verb: "öpücük gönder" },
+  { kind: "hug", emoji: "🤗", label: "Sarılma", verb: "sarıl" },
+  { kind: "miss", emoji: "🥺", label: "Özledim", verb: "özlediğini söyle" },
+  {
+    kind: "thinking",
+    emoji: "💭",
+    label: "Aklımdasın",
+    verb: "aklında olduğunu söyle",
+  },
+];
+
 function KissCard({ me, partnerName }: { me?: string; partnerName: string }) {
   const startOfToday = useMemo(() => fromISODate(todayISO()).toISOString(), []);
-  const { rows: kisses } = useCoupleTable<Kiss>("kisses", {
+  const { rows: gestures } = useCoupleTable<Kiss>("kisses", {
     orderBy: "created_at",
     since: { created_at: startOfToday },
   });
-  const [scale] = useState(() => new Animated.Value(1));
+  const [scales] = useState(() =>
+    Object.fromEntries(GESTURES.map((g) => [g.kind, new Animated.Value(1)])),
+  );
   const [error, setError] = useState<string | null>(null);
 
-  const sent = kisses.filter((k) => k.sender_id === me).length;
-  const received = kisses.length - sent;
-  const last = [...kisses].reverse().find((k) => k.sender_id !== me);
+  const lastFromPartner = [...gestures]
+    .reverse()
+    .find((k) => k.sender_id !== me);
+  const lastInfo = lastFromPartner
+    ? GESTURES.find((g) => g.kind === lastFromPartner.kind)
+    : null;
 
-  async function gonder() {
+  async function gonder(kind: Kiss["kind"]) {
     setError(null);
     Animated.sequence([
-      Animated.spring(scale, {
-        toValue: 1.35,
+      Animated.spring(scales[kind], {
+        toValue: 1.3,
         useNativeDriver: true,
         speed: 40,
       }),
-      Animated.spring(scale, {
+      Animated.spring(scales[kind], {
         toValue: 1,
         useNativeDriver: true,
         friction: 4,
       }),
     ]).start();
-    // Anında sayılır; çevrimdışıysa bağlantı gelince gönderilir.
-    const { error } = await insertRow("kisses", {});
+    const { error } = await insertRow("kisses", { kind });
     if (error) setError(error);
   }
 
   return (
     <Card>
-      <Text style={styles.cardTitle}>Öpücük</Text>
-      <View style={{ alignItems: "center", gap: 8 }}>
-        <Pressable
-          onPress={gonder}
-          accessibilityRole="button"
-          accessibilityLabel={`${partnerName} için öpücük gönder`}
-          hitSlop={12}
-        >
-          <Animated.View
-            style={[styles.kissButton, { transform: [{ scale }] }]}
-          >
-            <Text style={{ fontSize: 56 }}>💋</Text>
-          </Animated.View>
-        </Pressable>
-        <Body muted>Dokun, {partnerName} hemen görsün</Body>
-        <Text style={styles.kissStats}>
-          Bugün: sen {sent} · {partnerName} {received}
-        </Text>
-        {last ? (
-          <Text style={styles.meta}>
-            Son öpücük {timeAgo(last.created_at)} geldi
-          </Text>
-        ) : null}
+      <Text style={styles.cardTitle}>Jestler</Text>
+      <View style={styles.gestureRow}>
+        {GESTURES.map((g) => {
+          const sent = gestures.filter(
+            (k) => k.kind === g.kind && k.sender_id === me,
+          ).length;
+          const got = gestures.filter(
+            (k) => k.kind === g.kind && k.sender_id !== me,
+          ).length;
+          return (
+            <Pressable
+              key={g.kind}
+              onPress={() => gonder(g.kind)}
+              accessibilityRole="button"
+              accessibilityLabel={`${partnerName} için ${g.verb}. Bugün ${sent} gönderdin, ${got} aldın.`}
+              style={styles.gesture}
+              hitSlop={6}
+            >
+              <Animated.View
+                style={[
+                  styles.gestureButton,
+                  { transform: [{ scale: scales[g.kind] }] },
+                ]}
+              >
+                <Text style={{ fontSize: 34 }}>{g.emoji}</Text>
+              </Animated.View>
+              <Text style={styles.gestureLabel}>{g.label}</Text>
+              <Text style={styles.meta}>
+                {sent} · {got}
+              </Text>
+            </Pressable>
+          );
+        })}
       </View>
+      <Body muted>
+        Dokun, {partnerName} hemen görsün. Sayılar: bugün gönderdiğin · aldığın.
+      </Body>
+      {lastFromPartner && lastInfo ? (
+        <Text style={styles.meta}>
+          Son jest: {lastInfo.emoji} {timeAgo(lastFromPartner.created_at)}
+        </Text>
+      ) : null}
       <Message text={error} />
     </Card>
   );
@@ -371,6 +418,19 @@ function NotesCard({ me, partnerName }: { me?: string; partnerName: string }) {
 }
 
 const styles = StyleSheet.create({
+  gestureRow: { flexDirection: "row", justifyContent: "space-between" },
+  gesture: { alignItems: "center", gap: 4, flex: 1 },
+  gestureButton: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: "#FCE8ED",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1.5,
+    borderColor: colors.primary,
+  },
+  gestureLabel: { fontSize: 12, fontWeight: "600", color: colors.text },
   tiles: { flexDirection: "row", gap: 12 },
   tile: {
     flex: 1,
@@ -432,17 +492,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.text,
   },
-  kissButton: {
-    width: 110,
-    height: 110,
-    borderRadius: 55,
-    backgroundColor: "#FCE8ED",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: colors.primary,
-  },
-  kissStats: { fontSize: 15, fontWeight: "600", color: colors.primary },
   meta: { fontSize: 12, color: colors.muted },
   note: { borderRadius: 12, padding: 12, gap: 4, maxWidth: "90%" },
   noteMine: { alignSelf: "flex-end", backgroundColor: "#FCE8ED" },

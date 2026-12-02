@@ -17,12 +17,19 @@ import type { Memory } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
 export default function AniDuzenleEkrani() {
-  const { id, milestone } = useLocalSearchParams<{
+  const { id, milestone, title } = useLocalSearchParams<{
     id?: string;
     milestone?: string;
+    title?: string;
   }>();
   if (!id)
-    return <MemoryForm initial={null} milestoneDefault={milestone === "1"} />;
+    return (
+      <MemoryForm
+        initial={null}
+        milestoneDefault={milestone === "1"}
+        titleDefault={title}
+      />
+    );
   return <EditMemory id={id} />;
 }
 
@@ -53,12 +60,14 @@ function EditMemory({ id }: { id: string }) {
 function MemoryForm({
   initial,
   milestoneDefault,
+  titleDefault,
 }: {
   initial: Memory | null;
   milestoneDefault: boolean;
+  titleDefault?: string;
 }) {
   const { profile } = useAuth();
-  const [title, setTitle] = useState(initial?.title ?? "");
+  const [title, setTitle] = useState(initial?.title ?? titleDefault ?? "");
   const [date, setDate] = useState(
     formatShortDate(initial?.memory_date ?? todayISO()),
   );

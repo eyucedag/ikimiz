@@ -164,3 +164,75 @@ test("uzak mesafe: eşin yerel saati ve fark", () => {
   assert.equal(partnerClock(null, "Europe/Istanbul", now), null);
   assert.equal(partnerClock("Europe/Istanbul", "Asia/Istanbul", now), null, "aynı saatteki farklı adlar fark göstermemeli");
 });
+
+// ---------------------------------------------------------------------------
+// Sprint 8
+const { spinTarget, segmentAtPointer } = require("@/lib/wheel");
+const { inQuietHours, isOn } = require("@/lib/notificationPrefs");
+
+test("çark: seçilen dilim işaretçinin altında durur", () => {
+  for (const n of [2, 3, 5, 8, 12]) {
+    let angle = 0;
+    for (let k = 0; k < 50; k++) {
+      const index = (k * 7) % n;
+      const s = 360 / n;
+      const jitter = ((k % 5) / 5 - 0.4) * s * 0.6; // ±%30 dilim
+      const next = spinTarget(angle, index, n, jitter);
+      assert.ok(next - angle >= 5 * 360, "en az 5 tur dönmeli");
+      assert.equal(segmentAtPointer(next, n), index, `n=${n} index=${index}`);
+      angle = next;
+    }
+  }
+});
+
+test("bildirim tercihleri ve sessiz saatler", () => {
+  assert.equal(isOn({}, "kiss"), true);
+  assert.equal(isOn({ kiss: false }, "kiss"), false);
+  const at = (h, m) => new Date(2026, 11, 2, h, m);
+  const night = { quiet_start: "23:00", quiet_end: "08:00" };
+  assert.equal(inQuietHours(night, at(23, 30)), true);
+  assert.equal(inQuietHours(night, at(3, 0)), true);
+  assert.equal(inQuietHours(night, at(8, 0)), false);
+  assert.equal(inQuietHours(night, at(12, 0)), false);
+  const day = { quiet_start: "13:00", quiet_end: "14:00" };
+  assert.equal(inQuietHours(day, at(13, 30)), true);
+  assert.equal(inQuietHours(day, at(14, 0)), false);
+  assert.equal(inQuietHours({}, at(3, 0)), false);
+});
+
+test("plan hatırlatıcıları", () => {
+  const now = new Date(2026, 11, 2, 12, 0); // 2 Aralık 12:00
+  const rs = computeReminders(null, [
+    { id: "a", title: "Doktor", event_date: "2026-12-03", start_time: "10:00:00", repeat: "none", countdown: false, reminder_minutes: 60 },
+    { id: "b", title: "Spor", event_date: "2026-12-02", start_time: "12:10:00", repeat: "daily", countdown: false, reminder_minutes: 15 },
+    { id: "c", title: "Anneler günü", event_date: "2026-12-05", start_time: null, repeat: "none", countdown: false, reminder_minutes: 1440 },
+    { id: "d", title: "Sabah planı", event_date: "2026-12-04", start_time: null, repeat: "none", countdown: false, reminder_minutes: 15 },
+  ], now);
+  const find = (t) => rs.filter((x) => x.title === t);
+  const doc = find("⏰ Doktor");
+  assert.equal(doc.length, 1);
+  assert.equal(doc[0].at.getDate(), 3);
+  assert.equal(doc[0].at.getHours(), 9);
+  assert.equal(doc[0].body, "1 saat sonra · 10:00");
+  const sport = find("⏰ Spor");
+  assert.equal(sport.length, 6, "bugünkü (11:55) geçti; sonraki 6 gün");
+  assert.equal(sport[0].at.getDate(), 3);
+  assert.equal(sport[0].at.getHours(), 11);
+  assert.equal(sport[0].at.getMinutes(), 55);
+  const allDay = find("⏰ Anneler günü")[0];
+  assert.equal(allDay.at.getDate(), 4);
+  assert.equal(allDay.at.getHours(), 20);
+  assert.equal(find("⏰ Sabah planı")[0].at.getHours(), 9);
+  const off = computeReminders(null, [{ id: "a", title: "Doktor", event_date: "2026-12-03", start_time: "10:00:00", repeat: "none", countdown: false, reminder_minutes: 60 }], now, { reminder: false });
+  assert.equal(off.length, 0, "tercih kapalıysa hatırlatma olmamalı");
+});
+
+test("görev son tarihi etiketi", () => {
+  assert.deepEqual(d.dueLabel("2026-12-02", "2026-12-02"), { text: "Bugün", overdue: false });
+  assert.deepEqual(d.dueLabel("2026-12-03", "2026-12-02"), { text: "Yarın", overdue: false });
+  assert.deepEqual(d.dueLabel("2026-12-01", "2026-12-02"), { text: "Dün", overdue: true });
+  assert.deepEqual(d.dueLabel("2026-12-12", "2026-12-02"), { text: "12 Ara", overdue: false });
+  assert.equal(d.nextSaturday("2026-12-02"), "2026-12-05"); // Çarşamba → Cumartesi
+  assert.equal(d.nextSaturday("2026-12-05"), "2026-12-05");
+  assert.equal(d.nextSaturday("2026-12-06"), "2026-12-06"); // Pazar → bugün
+});

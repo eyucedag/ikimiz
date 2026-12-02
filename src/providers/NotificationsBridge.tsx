@@ -4,12 +4,19 @@ import { getCalendars } from "expo-localization";
 import { useEffect, useRef } from "react";
 import { AppState } from "react-native";
 
-import { onTableChange } from "@/lib/db";
+import { isRecentLocalChange, onTableChange } from "@/lib/db";
 import { moodInfo } from "@/lib/moods";
+import {
+  inQuietHours,
+  isOn,
+  type PrefKey,
+  type Prefs,
+} from "@/lib/notificationPrefs";
 import { setupNotifications, showLocalNotification } from "@/lib/notifications";
 import {
   supabase,
   type CalendarEvent,
+  type ListItem,
   type Mood,
   type Note,
 } from "@/lib/supabase";
@@ -18,6 +25,7 @@ import { useAuth } from "@/providers/AuthProvider";
 
 function routeFor(type: unknown) {
   if (type === "event") return "/takvim" as const;
+  if (type === "task") return "/listeler" as const;
   if (type === "ozel-gun" || type === "ozet") return "/" as const;
   return "/biz" as const;
 }
@@ -32,6 +40,10 @@ function routeFor(type: unknown) {
 export function NotificationsBridge() {
   const { profile, partner } = useAuth();
   const partnerRef = useRef(partner);
+  const prefsRef = useRef<Prefs>(profile?.notification_prefs ?? {});
+  useEffect(() => {
+    prefsRef.current = profile?.notification_prefs ?? {};
+  }, [profile?.notification_prefs]);
   useEffect(() => {
     partnerRef.current = partner;
   }, [partner]);
@@ -61,18 +73,32 @@ export function NotificationsBridge() {
       if (mode !== "local") return;
 
       const name = () => partnerRef.current?.display_name ?? "Eşin";
+      // Kendi tercihlerine ve sessiz saatlerine uy (push'ta bunu sunucu yapar).
+      const notify = (
+        key: PrefKey,
+        title: string,
+        body: string,
+        data: Record<string, unknown>,
+      ) => {
+        const prefs = prefsRef.current;
+        if (!isOn(prefs, key) || inQuietHours(prefs)) return;
+        showLocalNotification(title, body, { type: key, ...data });
+      };
+      const GESTURES: Record<string, [string, string]> = {
+        kiss: ["💋 Öpücük!", "sana bir öpücük gönderdi"],
+        hug: ["🤗 Sarılma!", "sana sarıldı"],
+        miss: ["🥺 Özlendin", "seni özledi"],
+        thinking: ["💭 Aklında", "seni düşünüyor"],
+      };
       channel = supabase
         .channel(`yerel-bildirim:${coupleId}`)
         .on(
           "postgres_changes",
           { event: "INSERT", schema: "public", table: "kisses" },
           ({ new: k }) => {
-            if (k.sender_id !== userId)
-              showLocalNotification(
-                "💋 Öpücük!",
-                `${name()} sana bir öpücük gönderdi`,
-                { type: "kiss" },
-              );
+            if (k.sender_id === userId) return;
+            const [title, verb] = GESTURES[k.kind as string] ?? GESTURES.kiss;
+            notify("kiss", title, `${name()} ${verb}`, {});
           },
         )
         .on(
@@ -81,10 +107,11 @@ export function NotificationsBridge() {
           ({ new: n }) => {
             const note = n as Note;
             if (note.author_id !== userId)
-              showLocalNotification(
+              notify(
+                "note",
                 `💌 ${name()} not bıraktı`,
                 note.body.slice(0, 140),
-                { type: "note" },
+                {},
               );
           },
         )
@@ -95,10 +122,11 @@ export function NotificationsBridge() {
             const mood = m as Mood;
             if (mood.user_id === userId) return;
             const info = moodInfo(mood.mood);
-            showLocalNotification(
+            notify(
+              "mood",
               `${name()} bugün ${info.emoji} ${info.label.toLowerCase()}`,
               mood.note || "Ruh hâlini güncelledi",
-              { type: "mood" },
+              {},
             );
           },
         )
@@ -108,11 +136,32 @@ export function NotificationsBridge() {
           ({ new: e }) => {
             const ev = e as CalendarEvent;
             if (ev.created_by !== userId)
-              showLocalNotification(
+              notify(
+                "event",
                 `📅 Yeni plan: ${ev.title}`,
                 `${name()} takvime ekledi`,
-                { type: "event" },
+                {},
               );
+          },
+        )
+        .on(
+          "postgres_changes",
+          { event: "*", schema: "public", table: "list_items" },
+          (payload) => {
+            const item = payload.new as ListItem;
+            const old = payload.old as Partial<ListItem>;
+            if (!item?.assigned_to || item.assigned_to !== userId) return;
+            if (
+              payload.eventType === "UPDATE" &&
+              old?.assigned_to === item.assigned_to
+            )
+              return;
+            if (item.created_by === userId && payload.eventType === "INSERT")
+              return;
+            if (isRecentLocalChange(item.id)) return; // kendi yaptığım atama
+            notify("task", `📝 ${name()} sana bir görev verdi`, item.text, {
+              list_id: item.list_id,
+            });
           },
         )
         .subscribe();
@@ -134,6 +183,20 @@ export function NotificationsBridge() {
     };
     const offEvents = onTableChange("events", later);
     const offCouples = onTableChange("couples", later);
+    // Eşin yaptığı değişiklikler (canlı senkron)
+    const live = supabase
+      .channel(`hatirlatma:${coupleId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "events" },
+        later,
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "couples" },
+        later,
+      )
+      .subscribe();
     const sub = AppState.addEventListener(
       "change",
       (s) => s === "active" && later(),
@@ -142,6 +205,7 @@ export function NotificationsBridge() {
       if (timer) clearTimeout(timer);
       offEvents();
       offCouples();
+      supabase.removeChannel(live);
       sub.remove();
     };
   }, [coupleId]);
