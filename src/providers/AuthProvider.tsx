@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { unregisterPushToken } from "@/lib/notifications";
+import { cancelSpecialDays } from "@/lib/specialDays";
 import { errorMessage, supabase, type Profile } from "@/lib/supabase";
 
 type AuthState = {
@@ -118,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     await unregisterPushToken().catch(() => {});
+    await cancelSpecialDays().catch(() => {});
     await supabase.auth.signOut();
   }, []);
 

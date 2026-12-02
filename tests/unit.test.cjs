@@ -102,3 +102,65 @@ test("ruh hâlleri veritabanındaki listeyle aynı", () => {
   assert.equal(moodInfo("ozledim").emoji, "🥺");
   assert.equal(moodInfo("bilinmeyen").emoji, "🙂");
 });
+
+// ---------------------------------------------------------------------------
+// Sprint 7
+const { computeReminders } = require("@/lib/reminders");
+const { partnerClock, diffLabel } = require("@/lib/timezone");
+
+test("yuvarlak gün: birliktelik günü 1. gün sayılır", () => {
+  // 14 Şubat 2021 = 1. gün → 100. gün 24 Mayıs 2021
+  assert.deepEqual(r.nextMilestone("2021-02-14", "2021-02-14"), { n: 100, date: "2021-05-24", daysLeft: 99 });
+  assert.deepEqual(r.nextMilestone("2021-02-14", "2021-05-24"), { n: 100, date: "2021-05-24", daysLeft: 0 });
+  assert.deepEqual(r.nextMilestone("2021-02-14", "2021-05-25"), { n: 200, date: "2021-09-01", daysLeft: 99 });
+});
+
+test("hatırlatmalar: yıl dönümü, yuvarlak gün ve geri sayımlı etkinlik", () => {
+  const now = new Date(2026, 1, 10, 12, 0); // 10 Şubat 2026, 12:00
+  const rs = computeReminders(
+    "2021-02-14",
+    [
+      { id: "e1", title: "Doğum günü", event_date: "1995-03-01", repeat: "yearly", countdown: true },
+      { id: "e2", title: "Geçmiş plan", event_date: "2026-01-01", repeat: "none", countdown: true },
+      { id: "e3", title: "Geri sayımsız", event_date: "2026-02-20", repeat: "none", countdown: false },
+    ],
+    now,
+  );
+  const titles = rs.map((x) => x.title);
+  assert.ok(titles.includes("💞 Yarın yıl dönümünüz"));
+  assert.ok(titles.includes("💍 Bugün 5. yıl dönümünüz!"));
+  assert.ok(titles.includes("🎉 Bugün: Doğum günü"));
+  assert.ok(titles.includes("⏳ Yarın: Doğum günü"));
+  assert.ok(!titles.some((t) => t.includes("Geçmiş plan")), "geçmiş tek seferlik plan için hatırlatma olmamalı");
+  assert.ok(!titles.some((t) => t.includes("Geri sayımsız")), "geri sayımı kapalı etkinlik atlanmalı");
+  const yd = rs.find((x) => x.title.startsWith("💍"));
+  assert.equal(yd.at.getFullYear(), 2026);
+  assert.equal(yd.at.getMonth(), 1);
+  assert.equal(yd.at.getDate(), 14);
+  assert.equal(yd.at.getHours(), 9);
+  assert.ok(rs.every((x) => x.at > now), "geçmiş zamanlar planlanmamalı");
+  assert.ok(rs.every((x, i) => i === 0 || rs[i - 1].at <= x.at), "zamana göre sıralı olmalı");
+  assert.equal(new Set(rs.map((x) => x.id)).size, rs.length, "kimlikler benzersiz olmalı");
+});
+
+test("hatırlatmalar: 1000. gün ve sınır", () => {
+  // 1000. gün = 2021-02-14 + 999 gün = 2023-11-10
+  const rs = computeReminders("2021-02-14", [], new Date(2023, 10, 1, 8, 0));
+  assert.ok(rs.some((x) => x.title === "✨ Bugün 1000. gününüz!" && x.at.getDate() === 10 && x.at.getMonth() === 10));
+  assert.ok(rs.length <= 40);
+});
+
+test("uzak mesafe: eşin yerel saati ve fark", () => {
+  const now = new Date("2026-12-02T21:30:00Z"); // İstanbul 00:30 (3 Aralık), New York 16:30 (2 Aralık)
+  const ny = partnerClock("America/New_York", "Europe/Istanbul", now);
+  assert.deepEqual(ny, { time: "16:30", diffHours: -8, dayShift: -1, night: false });
+  const ist = partnerClock("Europe/Istanbul", "America/New_York", now);
+  assert.deepEqual(ist, { time: "00:30", diffHours: 8, dayShift: 1, night: true });
+  const india = partnerClock("Asia/Kolkata", "Europe/Istanbul", now);
+  assert.equal(india.diffHours, 2.5);
+  assert.equal(diffLabel(2.5), "2,5 saat ileride");
+  assert.equal(diffLabel(-8), "8 saat geride");
+  assert.equal(partnerClock("Europe/Istanbul", "Europe/Istanbul", now), null);
+  assert.equal(partnerClock(null, "Europe/Istanbul", now), null);
+  assert.equal(partnerClock("Europe/Istanbul", "Asia/Istanbul", now), null, "aynı saatteki farklı adlar fark göstermemeli");
+});

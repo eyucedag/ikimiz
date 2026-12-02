@@ -13,6 +13,11 @@ import {
 } from "@/components/ui";
 import { formatFullDate, toISODate } from "@/lib/dates";
 import { exportMyData } from "@/lib/export";
+import {
+  clearPendingInvite,
+  inviteMessage,
+  readPendingInvite,
+} from "@/lib/invite";
 import { errorMessage, supabase, type Invite } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -23,6 +28,17 @@ export default function EslestirEkrani() {
   const [code, setCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Davet bağlantısıyla geldiyse kod hazır gelsin.
+  const [fromLink, setFromLink] = useState(false);
+  useEffect(() => {
+    readPendingInvite().then((pending) => {
+      if (pending) {
+        setCode(pending);
+        setFromLink(true);
+      }
+    });
+  }, []);
 
   // Daha önce oluşturulmuş ve süresi dolmamış davet varsa göster.
   useEffect(() => {
@@ -45,9 +61,7 @@ export default function EslestirEkrani() {
 
   async function kodPaylas() {
     if (!invite) return;
-    await Share.share({
-      message: `İkimiz'de eşleşelim! Uygulamada "Kodum var" bölümüne şu kodu gir: ${invite.code}`,
-    });
+    await Share.share({ message: inviteMessage(invite.code) });
   }
 
   async function katil() {
@@ -72,6 +86,7 @@ export default function EslestirEkrani() {
           : (result?.error ?? "Eşleşilemedi."),
       );
     }
+    await clearPendingInvite();
     // Profil couple_id ile güncellenince kök yerleşim uygulamaya yönlendirir.
     await refreshProfile();
   }
@@ -138,6 +153,9 @@ export default function EslestirEkrani() {
           maxLength={6}
           placeholder="ABC234"
         />
+        {fromLink ? (
+          <Body muted>Davet bağlantısından geldin; kod hazır.</Body>
+        ) : null}
         <Button title="Eşleş" onPress={katil} loading={joining} />
       </Card>
 

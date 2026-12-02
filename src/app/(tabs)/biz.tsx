@@ -297,10 +297,11 @@ function KissCard({ me, partnerName }: { me?: string; partnerName: string }) {
 // ---------------------------------------------------------------------------
 
 function NotesCard({ me, partnerName }: { me?: string; partnerName: string }) {
+  const [limit, setLimit] = useState(20);
   const { rows: notes } = useCoupleTable<Note>("notes", {
     orderBy: "created_at",
     descending: true,
-    limit: 20,
+    limit,
   });
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -358,6 +359,13 @@ function NotesCard({ me, partnerName }: { me?: string; partnerName: string }) {
           </Pressable>
         );
       })}
+      {notes.length === limit ? (
+        <Button
+          title="Daha eski notlar"
+          variant="link"
+          onPress={() => setLimit((l) => l + 20)}
+        />
+      ) : null}
     </Card>
   );
 }

@@ -21,13 +21,18 @@ export default function AniDuzenleEkrani() {
     id?: string;
     milestone?: string;
   }>();
-  const { rows, loading } = useCoupleTable<Memory>("memories", {
-    orderBy: "memory_date",
-  });
-
   if (!id)
     return <MemoryForm initial={null} milestoneDefault={milestone === "1"} />;
-  const memory = rows.find((m) => m.id === id);
+  return <EditMemory id={id} />;
+}
+
+/** Düzenlenecek anıyı (yalnızca onu) yükler. */
+function EditMemory({ id }: { id: string }) {
+  const { rows, loading } = useCoupleTable<Memory>("memories", {
+    orderBy: "memory_date",
+    match: { id },
+  });
+  const memory = rows[0];
   if (!memory)
     return (
       <Screen>

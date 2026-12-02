@@ -3,8 +3,8 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { colors } from "@/components/ui";
-import { formatLongDate, fromISODate, toISODate } from "@/lib/dates";
-import { daysBetween, nextOccurrence } from "@/lib/recurrence";
+import { formatLongDate, fromISODate } from "@/lib/dates";
+import { daysBetween, nextMilestone, nextOccurrence } from "@/lib/recurrence";
 import type { CalendarEvent, Couple } from "@/lib/supabase";
 
 type Card = {
@@ -51,19 +51,15 @@ export function Countdowns({
           onPress: () => router.push("/profil"),
         });
       }
-      // Yaklaşan yuvarlak gün (100, 200, … 1000.) — 30 gün içindeyse
-      const passed = daysBetween(anniversary, today);
-      const milestone = Math.ceil((passed + 1) / 100) * 100;
-      const left = milestone - passed;
-      if (left <= 30) {
-        const d = fromISODate(anniversary);
-        d.setDate(d.getDate() + milestone);
+      // Yaklaşan yuvarlak gün (100., 200., … 1000.) — 30 gün içindeyse
+      const m = nextMilestone(anniversary, today);
+      if (m.daysLeft <= 30) {
         list.push({
           key: "kilometre-tasi",
           emoji: "✨",
-          title: `${milestone}. günümüz`,
-          days: left,
-          date: toISODate(d),
+          title: `${m.n}. günümüz`,
+          days: m.daysLeft,
+          date: m.date,
           onPress: () => router.push("/profil"),
         });
       }

@@ -13,6 +13,7 @@ import type { Memory } from "@/lib/supabase";
 export default function IlklerimizEkrani() {
   const { rows: memories, loading } = useCoupleTable<Memory>("memories", {
     orderBy: "memory_date",
+    match: { is_milestone: "true" },
   });
   const firsts = useMemo(
     () => memories.filter((m) => m.is_milestone),

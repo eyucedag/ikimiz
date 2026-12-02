@@ -24,11 +24,14 @@ export default function TakvimEkrani() {
     return { year: d.getFullYear(), month: d.getMonth() };
   });
 
+  const cells = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor]);
+  const firstDay = cells.find(Boolean)!;
+  const lastDay = [...cells].reverse().find(Boolean)!;
+  // Yalnızca görünen ayın etkinlikleri + tüm tekrarlayanlar (+ başka aydaki seçili gün)
   const { rows: events, error } = useCoupleTable<CalendarEvent>("events", {
     orderBy: "event_date",
+    or: `repeat.neq.none,and(event_date.gte.${firstDay},event_date.lte.${lastDay}),event_date.eq.${selected}`,
   });
-
-  const cells = useMemo(() => monthGrid(cursor.year, cursor.month), [cursor]);
   // Görünen ayın günleri için (tekrarlayanlar dahil) etkinlikler.
   const byDate = useMemo(() => {
     const days = cells.filter((c): c is string => c !== null);

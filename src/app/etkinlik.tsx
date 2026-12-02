@@ -38,14 +38,18 @@ function confirmDelete(recurring: boolean): Promise<boolean> {
 
 export default function EtkinlikEkrani() {
   const params = useLocalSearchParams<{ id?: string; date?: string }>();
-  const { rows: events, loading } = useCoupleTable<CalendarEvent>("events", {
-    orderBy: "event_date",
-  });
-
   if (!params.id)
     return <EventForm initial={null} defaultDate={params.date ?? todayISO()} />;
+  return <EditEvent id={params.id} />;
+}
 
-  const event = events.find((e) => e.id === params.id);
+/** Düzenlenecek etkinliği (yalnızca onu) yükler. */
+function EditEvent({ id }: { id: string }) {
+  const { rows: events, loading } = useCoupleTable<CalendarEvent>("events", {
+    orderBy: "event_date",
+    match: { id },
+  });
+  const event = events[0];
   if (!event)
     return (
       <Screen>

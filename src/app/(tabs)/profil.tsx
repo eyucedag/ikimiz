@@ -16,6 +16,7 @@ import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { exportMyData } from "@/lib/export";
 import { unregisterPushToken } from "@/lib/notifications";
 import { pickPhoto, removePhoto, uploadPhoto } from "@/lib/photos";
+import { cancelSpecialDays } from "@/lib/specialDays";
 import { formatShortDate, parseDateInput, todayISO } from "@/lib/dates";
 import { updateRow } from "@/lib/db";
 import { errorMessage, supabase, type Couple } from "@/lib/supabase";
@@ -95,6 +96,7 @@ export default function ProfilEkrani() {
     setLeaveError(null);
     const { error } = await supabase.rpc("leave_couple");
     if (error) return setLeaveError(errorMessage(error));
+    await cancelSpecialDays().catch(() => {});
     await refreshProfile();
   }
 
@@ -391,6 +393,7 @@ function AccountCard() {
     setBusy("sil");
     await removePhoto(profile?.avatar_path);
     await unregisterPushToken().catch(() => {});
+    await cancelSpecialDays().catch(() => {});
     const { error } = await supabase.rpc("delete_my_account");
     if (error) {
       setBusy(null);

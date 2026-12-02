@@ -92,3 +92,13 @@ export function agoText(iso: string, today = todayISO()): string {
   if (years >= 1) return `${years} yıl önce`;
   return `${Math.floor(days / 30.44)} ay önce`;
 }
+
+/**
+ * Birlikteliğin bir sonraki "yuvarlak" günü (100., 200., … ). Birliktelik günü 1. gün sayılır,
+ * yani N. gün = tarih + (N - 1). daysLeft = 0 ise bugün.
+ */
+export function nextMilestone(anniversary: string, today: string, step = 100) {
+  const passed = daysBetween(anniversary, today);
+  const n = Math.max(step, Math.ceil((passed + 1) / step) * step);
+  return { n, date: addDays(anniversary, n - 1), daysLeft: n - 1 - passed };
+}

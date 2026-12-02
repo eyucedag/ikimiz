@@ -3,7 +3,9 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Countdowns } from "@/components/Countdowns";
+import { PartnerClockLine } from "@/components/PartnerClock";
 import { Photo } from "@/components/Photo";
+import { WeeklySummary } from "@/components/WeeklySummary";
 import { EventRow, sortEvents } from "@/components/EventRow";
 import { Body, Button, colors, Screen, Title } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
@@ -34,14 +36,17 @@ export default function BugunEkrani() {
   const today = todayISO();
   const tomorrow = addDays(today, 1);
 
+  // Bugün, yarın, geri sayım kartları ve tekrarlayanlar
   const { rows: events } = useCoupleTable<CalendarEvent>("events", {
     orderBy: "event_date",
+    or: `repeat.neq.none,and(event_date.gte.${today},event_date.lte.${tomorrow}),and(countdown.eq.true,event_date.gte.${today})`,
   });
   const { rows: lists } = useCoupleTable<List>("lists", {
     orderBy: "created_at",
   });
   const { rows: items } = useCoupleTable<ListItem>("list_items", {
     orderBy: "created_at",
+    match: { done: "false" },
   });
   const { rows: moods } = useCoupleTable<Mood>("moods", {
     orderBy: "created_at",
@@ -59,30 +64,23 @@ export default function BugunEkrani() {
   const { rows: couples } = useCoupleTable<Couple>("couples", {
     orderBy: "created_at",
   });
+  // Yalnızca geçmiş yıllarda bugüne denk gelen anılar
   const { rows: memories } = useCoupleTable<Memory>("memories", {
     orderBy: "memory_date",
     descending: true,
+    match: { memory_md: today.slice(5) },
   });
   const couple = couples[0] ?? null;
 
   // Geçen yıllarda bugüne denk gelen anılar (fotoğraflı olan önce).
-  const onThisDay = useMemo(() => {
-    const md = today.slice(5);
-    return memories
-      .filter((m) => m.memory_date.slice(5) === md && m.memory_date < today)
-      .sort(
-        (a, b) => Number(Boolean(b.photo_path)) - Number(Boolean(a.photo_path)),
-      );
-  }, [memories, today]);
-
-  const todays = useMemo(
-    () => sortEvents(events.filter((e) => occursOn(e, today))),
-    [events, today],
-  );
-  const tomorrowCount = useMemo(
-    () => events.filter((e) => occursOn(e, tomorrow)).length,
-    [events, tomorrow],
-  );
+  // Hafif hesaplar; React Compiler kendisi önbelleğe alır.
+  const onThisDay = memories
+    .filter((m) => m.memory_date < today)
+    .sort(
+      (a, b) => Number(Boolean(b.photo_path)) - Number(Boolean(a.photo_path)),
+    );
+  const todays = sortEvents(events.filter((e) => occursOn(e, today)));
+  const tomorrowCount = events.filter((e) => occursOn(e, tomorrow)).length;
 
   const openLists = useMemo(() => {
     const counts = new Map<string, number>();
@@ -104,6 +102,12 @@ export default function BugunEkrani() {
           <Body muted>
             {partner ? `${partner.display_name} ile birlikte 💞` : ""}
           </Body>
+          {partner ? (
+            <PartnerClockLine
+              name={partner.display_name}
+              timezone={partner.timezone}
+            />
+          ) : null}
         </View>
         {couple?.photo_path ? (
           <Pressable
@@ -117,6 +121,10 @@ export default function BugunEkrani() {
       </View>
 
       <Countdowns events={events} couple={couple} today={today} />
+
+      {profile && partner ? (
+        <WeeklySummary me={profile.id} partnerName={partner.display_name} />
+      ) : null}
 
       {onThisDay.length > 0 && (
         <Pressable

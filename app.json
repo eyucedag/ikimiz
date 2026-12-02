@@ -38,7 +38,8 @@
           "microphonePermission": false
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      "expo-localization"
     ],
     "scheme": "ikimiz",
     "owner": "eyucedag",

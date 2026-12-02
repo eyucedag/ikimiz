@@ -1,7 +1,10 @@
 import * as Notifications from "expo-notifications";
 import { router } from "expo-router";
+import { getCalendars } from "expo-localization";
 import { useEffect, useRef } from "react";
+import { AppState } from "react-native";
 
+import { onTableChange } from "@/lib/db";
 import { moodInfo } from "@/lib/moods";
 import { setupNotifications, showLocalNotification } from "@/lib/notifications";
 import {
@@ -10,10 +13,12 @@ import {
   type Mood,
   type Note,
 } from "@/lib/supabase";
+import { rescheduleSpecialDays } from "@/lib/specialDays";
 import { useAuth } from "@/providers/AuthProvider";
 
 function routeFor(type: unknown) {
   if (type === "event") return "/takvim" as const;
+  if (type === "ozel-gun" || type === "ozet") return "/" as const;
   return "/biz" as const;
 }
 
@@ -50,7 +55,10 @@ export function NotificationsBridge() {
     let cancelled = false;
 
     setupNotifications().then((mode) => {
-      if (cancelled || mode !== "local") return;
+      if (cancelled || mode === "off") return;
+      // Özel gün hatırlatmaları her ortamda yerel bildirimle planlanır.
+      rescheduleSpecialDays().catch(() => {});
+      if (mode !== "local") return;
 
       const name = () => partnerRef.current?.display_name ?? "Eşin";
       channel = supabase
@@ -115,6 +123,42 @@ export function NotificationsBridge() {
       if (channel) supabase.removeChannel(channel);
     };
   }, [userId, coupleId]);
+
+  // Takvim / birliktelik tarihi değişince ya da uygulama öne gelince hatırlatmaları güncelle.
+  useEffect(() => {
+    if (!coupleId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const later = () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => rescheduleSpecialDays().catch(() => {}), 1000);
+    };
+    const offEvents = onTableChange("events", later);
+    const offCouples = onTableChange("couples", later);
+    const sub = AppState.addEventListener(
+      "change",
+      (s) => s === "active" && later(),
+    );
+    return () => {
+      if (timer) clearTimeout(timer);
+      offEvents();
+      offCouples();
+      sub.remove();
+    };
+  }, [coupleId]);
+
+  // Uzak mesafe modu: cihazın saat dilimini profile yaz (değiştiyse).
+  const timezone = profile?.timezone;
+  useEffect(() => {
+    if (!userId) return;
+    const tz = getCalendars()[0]?.timeZone;
+    if (tz && tz !== timezone) {
+      supabase
+        .from("profiles")
+        .update({ timezone: tz })
+        .eq("id", userId)
+        .then(() => {});
+    }
+  }, [userId, timezone]);
 
   return null;
 }

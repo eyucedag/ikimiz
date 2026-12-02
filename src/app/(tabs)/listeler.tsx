@@ -22,8 +22,10 @@ export default function ListelerEkrani() {
   const { rows: lists, error: listsError } = useCoupleTable<List>("lists", {
     orderBy: "created_at",
   });
+  // Sayım için yalnızca açık maddeler
   const { rows: items } = useCoupleTable<ListItem>("list_items", {
     orderBy: "created_at",
+    match: { done: "false" },
   });
 
   const [adding, setAdding] = useState(false);

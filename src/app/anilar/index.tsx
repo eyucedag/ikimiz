@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Photo } from "@/components/Photo";
@@ -8,7 +8,11 @@ import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { formatFullDate } from "@/lib/dates";
 import type { Memory } from "@/lib/supabase";
 
+const PAGE = 30;
+
 export default function AnilarEkrani() {
+  // Sayfalı yükleme: önce 30 anı, "Daha fazla" ile 30'ar 30'ar.
+  const [limit, setLimit] = useState(PAGE);
   const {
     rows: memories,
     loading,
@@ -16,7 +20,9 @@ export default function AnilarEkrani() {
   } = useCoupleTable<Memory>("memories", {
     orderBy: "memory_date",
     descending: true,
+    limit,
   });
+  const hasMore = memories.length === limit;
 
   // Yıllara göre grupla (en yeni yıl önce).
   const byYear = useMemo(() => {
@@ -87,6 +93,14 @@ export default function AnilarEkrani() {
           </View>
         </View>
       ))}
+      {hasMore ? (
+        <Button
+          title="Daha fazla anı göster"
+          variant="secondary"
+          onPress={() => setLimit((l) => l + PAGE)}
+          loading={loading}
+        />
+      ) : null}
     </Screen>
   );
 }

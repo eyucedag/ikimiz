@@ -1,8 +1,9 @@
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { Body, Button, Field, Message, Screen, Title } from "@/components/ui";
+import { hasSeenOnboarding } from "@/lib/onboarding";
 import { errorMessage, supabase } from "@/lib/supabase";
 
 export default function GirisEkrani() {
@@ -10,6 +11,14 @@ export default function GirisEkrani() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // İlk açılışta önce tanıtım ekranları.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    hasSeenOnboarding().then((seen) => {
+      if (seen) setReady(true);
+      else router.replace("/tanitim");
+    });
+  }, []);
 
   async function girisYap() {
     setError(null);
@@ -26,6 +35,8 @@ export default function GirisEkrani() {
     // Başarılıysa kök yerleşim oturumu görüp yönlendirir.
     if (error) setError(errorMessage(error));
   }
+
+  if (!ready) return null;
 
   return (
     <Screen>

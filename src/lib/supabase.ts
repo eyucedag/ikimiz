@@ -33,6 +33,7 @@ export type Profile = {
   display_name: string;
   couple_id: string | null;
   avatar_path: string | null;
+  timezone: string | null;
   created_at: string;
 };
 

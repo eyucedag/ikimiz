@@ -245,6 +245,39 @@ test("11. Verilerimi indir: tüm ortak veri dosyada", async () => {
   assert.equal(data.anilar.length, 1);
 });
 
+test("11b. Sayfalı yükleme sorguları ve uzak mesafe modu", async () => {
+  // Takvim: görünen ay + tekrarlayanlar (ayın dışındaki tek seferlik plan gelmemeli)
+  ok(
+    await can.db.from("events").insert([
+      { title: "Bu ayki plan", event_date: "2030-05-10" },
+      { title: "Başka aydaki plan", event_date: "2030-08-10" },
+    ]),
+    "planlar",
+  );
+  const month = ok(
+    await ece.db
+      .from("events")
+      .select("title")
+      .or("repeat.neq.none,and(event_date.gte.2030-04-29,event_date.lte.2030-06-09),event_date.eq.2030-05-10"),
+    "ay sorgusu",
+  ).map((e) => e.title);
+  assert.ok(month.includes("Bu ayki plan"));
+  assert.ok(month.includes("Pazar kahvaltısı"), "tekrarlayan etkinlik her ay gelmeli");
+  assert.ok(!month.includes("Başka aydaki plan"));
+
+  // Geçen yıl bugün: gün-ay sütunuyla sorgu
+  const md = ok(await can.db.from("memories").select("title, memory_md").eq("memory_md", "02-14"), "gün-ay");
+  assert.equal(md.length, 1);
+  assert.equal(md[0].title, "İlk buluşma");
+
+  // Saat dilimi: kaydedilir, eş görür; geçersiz değer reddedilir
+  ok(await can.db.from("profiles").update({ timezone: "America/New_York" }).eq("id", can.id), "saat dilimi");
+  const seen = ok(await ece.db.from("profiles").select("timezone").eq("id", can.id).single(), "Ece görür");
+  assert.equal(seen.timezone, "America/New_York");
+  const bad = await can.db.from("profiles").update({ timezone: "x; drop table" }).eq("id", can.id);
+  assert.ok(bad.error, "geçersiz saat dilimi reddedilmeli");
+});
+
 test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", async () => {
   ok(await ece.db.rpc("leave_couple"), "bitir");
   assert.equal(ok(await ece.db.from("notes").select("id"), "Ece notlar").length, 0, "bitmiş çiftin verisi görünmemeli");
@@ -284,7 +317,10 @@ test("14. Hesap silme: kişisel içerik gider, ortak içerik eşine kalır", asy
   const data = ok(await can.db.rpc("export_my_data"), "Can indirir");
   assert.equal(data.notlar.length, 0, "Ece'nin notu silinmeli");
   assert.equal(data.ruh_halleri.length, 0, "Ece'nin ruh hâli silinmeli");
-  assert.equal(data.etkinlikler.length, 1, "Ece'nin eklediği ortak plan Can'a kalmalı");
+  assert.ok(
+    data.etkinlikler.some((e) => e.baslik === "Pazar kahvaltısı"),
+    "Ece'nin eklediği ortak plan Can'a kalmalı",
+  );
 
   const relogin = await newClient().auth.signInWithPassword({ email: ece.email, password: PASSWORD });
   assert.ok(relogin.error, "silinen hesapla giriş yapılamamalı");

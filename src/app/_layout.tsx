@@ -62,6 +62,7 @@ function RootNavigator() {
           name="yasal/[belge]"
           options={{ ...pushedHeader, title: "" }}
         />
+        <Stack.Screen name="davet/[kod]" options={{ headerShown: false }} />
 
         {/* Oturum yok → giriş/kayıt */}
         <Stack.Protected guard={!signedIn}>

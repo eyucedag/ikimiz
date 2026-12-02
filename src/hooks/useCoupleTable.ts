@@ -15,6 +15,8 @@ type Options = {
   match?: Record<string, string>;
   /** Büyük-eşit filtresi, ör. { created_at: bugünün başlangıcı } */
   since?: Record<string, string>;
+  /** PostgREST "or" filtresi, ör. "repeat.neq.none,event_date.gte.2026-12-01" */
+  or?: string;
 };
 
 type ParsedOptions = {
@@ -22,6 +24,7 @@ type ParsedOptions = {
   since: Record<string, string>;
   descending: boolean;
   limit: number | null;
+  or: string | null;
 };
 
 /**
@@ -32,7 +35,7 @@ type ParsedOptions = {
  */
 export function useCoupleTable<T extends { id: string }>(
   table: string,
-  { orderBy, descending = false, limit, match, since }: Options,
+  { orderBy, descending = false, limit, match, since, or }: Options,
 ) {
   const { profile } = useAuth();
   const coupleId = profile?.couple_id ?? null;
@@ -41,6 +44,7 @@ export function useCoupleTable<T extends { id: string }>(
     since: since ?? {},
     descending,
     limit: limit ?? null,
+    or: or ?? null,
   });
 
   const [rows, setRows] = useState<T[]>([]);
@@ -61,6 +65,7 @@ export function useCoupleTable<T extends { id: string }>(
       query = query.eq(col, val);
     for (const [col, val] of Object.entries(opts.since))
       query = query.gte(col, val);
+    if (opts.or) query = query.or(opts.or);
     if (opts.limit) query = query.limit(opts.limit);
     return query.then(({ data, error }) => {
       if (error) setError(errorMessage(error));

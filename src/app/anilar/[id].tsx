@@ -28,6 +28,7 @@ export default function AniEkrani() {
   const { profile, partner } = useAuth();
   const { rows, loading } = useCoupleTable<Memory>("memories", {
     orderBy: "memory_date",
+    match: { id },
   });
   const memory = rows.find((m) => m.id === id);
   const [error, setError] = useState<string | null>(null);

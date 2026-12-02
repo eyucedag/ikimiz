@@ -15,6 +15,10 @@ export default function AuthLayout() {
       }}
     >
       <Stack.Screen name="giris" options={{ headerShown: false }} />
+      <Stack.Screen
+        name="tanitim"
+        options={{ headerShown: false, animation: "fade" }}
+      />
       <Stack.Screen name="kayit" />
       <Stack.Screen name="sifremi-unuttum" />
     </Stack>
