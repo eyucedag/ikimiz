@@ -665,6 +665,64 @@ test("11g. Aynı anda düzenleme: eski form yeni kaydı ezmez", async () => {
   ok(await ece.db.from("tasks").delete().eq("id", task.id), "temizle");
 });
 
+test("11h. Günün sorusu, ortak harcamalar, tek canlı kanal", { timeout: 60_000 }, async () => {
+  const day = today();
+
+  // Tek kanal, tüm tablolar: Can'ın kanalı Ece'nin notunu ve harcamasını tablo adıyla alır
+  const seen = [];
+  const ch = can.db
+    .channel(`e2e-ortak-${run}`)
+    .on("postgres_changes", { event: "*", schema: "public" }, (p) => seen.push(p.table));
+  await new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error("kanal açılmadı")), 15_000);
+    ch.subscribe((s) => s === "SUBSCRIBED" && (clearTimeout(t), res()));
+  });
+
+  // Günün sorusu: eşin cevabı, sen cevaplayana kadar gizli
+  ok(await ece.db.from("question_answers").insert({ answer_date: day, question_index: 3, answer: "Kapadokya’daki sabah" }), "Ece cevaplar");
+  assert.equal(ok(await can.db.from("question_answers").select("answer").eq("answer_date", day), "Can göremez").length, 0, "cevap gizli");
+  assert.equal(ok(await can.db.rpc("partner_answered", { p_date: day }), "durum"), true, "ama cevapladığını bilir");
+  assert.equal(ok(await ece.db.rpc("partner_answered", { p_date: day }), "durum"), false);
+  ok(await can.db.from("question_answers").insert({ answer_date: day, question_index: 3, answer: "İlk buluşmamız" }), "Can cevaplar");
+  assert.equal(ok(await can.db.from("question_answers").select("answer").eq("answer_date", day), "şimdi görür").length, 2);
+  assert.equal(ok(await ece.db.from("question_answers").select("answer").eq("answer_date", day), "Ece de görür").length, 2);
+  assert.ok((await ece.db.from("question_answers").insert({ answer_date: day, question_index: 3, answer: "ikinci" })).error, "günde bir cevap");
+  assert.ok((await ece.db.from("question_answers").insert({ answer_date: "2025-01-01", question_index: 1, answer: "geçmiş" })).error, "eski güne cevap yok");
+  await can.db.from("question_answers").update({ answer: "sızma" }).eq("user_id", ece.id);
+  assert.equal(ok(await ece.db.from("question_answers").select("answer").eq("user_id", ece.id).single(), "dokunulmadı").answer, "Kapadokya’daki sabah");
+  assert.equal(ok(await yabanci.db.from("question_answers").select("id"), "Yabancı").length, 0);
+  const qa = ok(await can.db.from("activity").select("title"), "bildirim").map((a) => a.title);
+  assert.ok(qa.some((t) => t.includes("günün sorusunu cevapladı")));
+  assert.ok(ok(await ece.db.from("activity").select("title"), "bildirim").some((a) => a.title.includes("cevaplar açıldı")));
+
+  // Ortak harcamalar
+  ok(await ece.db.from("expenses").insert({ paid_by: ece.id, amount: 500, description: "Market", category: "market" }), "harcama");
+  ok(await can.db.from("expenses").insert({ paid_by: can.id, amount: 300, description: "Yemek", category: "yemek", payer_share: 50 }), "harcama 2");
+  assert.ok((await ece.db.from("expenses").insert({ paid_by: yabanci.id, amount: 10, description: "x" })).error, "ödeyen çift dışı olamaz");
+  assert.ok((await ece.db.from("expenses").insert({ paid_by: ece.id, amount: 0, description: "x" })).error, "sıfır tutar");
+  assert.ok((await ece.db.from("expenses").insert({ paid_by: ece.id, amount: 10, description: "x", payer_share: 120 })).error, "pay %0-100");
+  assert.ok((await ece.db.from("expenses").insert({ kind: "odeme", paid_by: ece.id, amount: 10, description: "x", payer_share: 50 })).error, "ödeme payı 0");
+  assert.ok((await ece.db.from("expenses").insert({ paid_by: ece.id, amount: 10, description: "x", spent_on: "2999-01-01" })).error, "gelecek tarih");
+  ok(await can.db.from("expenses").insert({ kind: "odeme", paid_by: can.id, amount: 100, payer_share: 0, description: "Hesaplaşma" }), "hesaplaşma");
+  const rows = ok(await can.db.from("expenses").select("kind, paid_by, amount, payer_share"), "liste");
+  // Ece açısından: 250 − 150 − 100 = 0
+  const bal = rows.reduce((b, r) => b + (r.paid_by === ece.id ? 1 : -1) * Number(r.amount) * (100 - Number(r.payer_share)) / 100, 0);
+  assert.equal(bal, 0);
+  assert.equal(ok(await yabanci.db.from("expenses").select("id"), "Yabancı").length, 0);
+  assert.ok(ok(await can.db.from("activity").select("type"), "bildirim").some((a) => a.type === "expense"));
+
+  // Veri indirme
+  const data = ok(await ece.db.rpc("export_my_data"), "indir");
+  assert.equal(data.gunun_sorusu_cevaplarim.length, 1, "yalnızca kendi cevabım");
+  assert.equal(data.harcamalar.length, 3);
+
+  // Canlı kanal olayları geldi mi?
+  for (let i = 0; i < 40 && !(seen.includes("question_answers") && seen.includes("expenses")); i++) await new Promise((r) => setTimeout(r, 250));
+  assert.ok(seen.includes("expenses"), "harcama olayı tek kanaldan geldi");
+  assert.ok(seen.includes("question_answers"), "cevap olayı tek kanaldan geldi");
+  await can.db.removeChannel(ch);
+});
+
 test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", async () => {
   ok(await ece.db.rpc("leave_couple"), "bitir");
   assert.equal(ok(await ece.db.from("notes").select("id"), "Ece notlar").length, 0, "bitmiş çiftin verisi görünmemeli");

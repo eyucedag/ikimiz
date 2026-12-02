@@ -100,3 +100,29 @@ export type StepDay = {
   steps: number;
   updated_at: string;
 };
+
+export type QuestionAnswer = {
+  id: string;
+  couple_id: string;
+  user_id: string;
+  answer_date: string;
+  question_index: number;
+  answer: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type Expense = {
+  id: string;
+  couple_id: string;
+  created_by: string | null;
+  kind: "harcama" | "odeme";
+  paid_by: string;
+  amount: number;
+  description: string;
+  category: string;
+  payer_share: number;
+  spent_on: string;
+  created_at: string;
+  updated_at: string;
+};

@@ -263,6 +263,22 @@ function RootNavigator() {
             name="adimlar"
             options={{ ...pushedHeader, title: "👣 Birlikte Atılan Adımlar" }}
           />
+          <Stack.Screen
+            name="soru"
+            options={{ ...pushedHeader, title: "💬 Günün Sorusu" }}
+          />
+          <Stack.Screen
+            name="harcamalar/index"
+            options={{ ...pushedHeader, title: "💸 Ortak Harcamalar" }}
+          />
+          <Stack.Screen
+            name="harcamalar/duzenle"
+            options={{ ...modal, title: "Harcama" }}
+          />
+          <Stack.Screen
+            name="yilimiz"
+            options={{ ...pushedHeader, title: "🎉 Yılımız" }}
+          />
         </Stack.Protected>
       </Stack>
       {signedIn && <KissOverlay />}

@@ -498,3 +498,104 @@ test("deneme alanı: boş başlar, kayıtlar yalnızca yerel veride", () => {
   assert.equal(tr.removeList(d, "l1").lists.length, 0);
   assert.equal(tr.EMPTY_TRIAL.events.length, 0, "boş şablon değişmedi");
 });
+
+test("tek canlı kanal: tablolar paylaşır, bağlantı dönünce yeniden yüklenir", async () => {
+  // Supabase istemcisini sahte bir kanalla değiştir
+  const path = require("node:path");
+  const supaPath = require.resolve(path.resolve(__dirname, "..", "src/lib/supabase.ts"));
+  const opened = [];
+  const removed = [];
+  const fake = {
+    channel(name) {
+      const ch = {
+        name,
+        handlers: [],
+        on(_e, _f, cb) {
+          this.handlers.push(cb);
+          return this;
+        },
+        subscribe(cb) {
+          this.status = cb;
+          cb("SUBSCRIBED");
+          return this;
+        },
+      };
+      opened.push(ch);
+      return ch;
+    },
+    removeChannel(ch) {
+      removed.push(ch.name);
+    },
+  };
+  require.cache[supaPath] = { id: supaPath, filename: supaPath, loaded: true, exports: { supabase: fake } };
+  const rt = require("@/lib/realtime");
+
+  const calls = { events: 0, notes: 0 };
+  const off1 = rt.subscribeTable("cift1", "events", () => calls.events++);
+  const off2 = rt.subscribeTable("cift1", "notes", () => calls.notes++);
+  const off3 = rt.subscribeTable("cift1", "events", () => calls.events++);
+  assert.equal(opened.length, 1, "üç abonelik tek kanal");
+  assert.equal(rt.realtimeStats().listeners, 3);
+  opened[0].handlers[0]({ table: "events" });
+  assert.deepEqual(calls, { events: 2, notes: 0 }, "yalnızca ilgili tablo");
+  opened[0].status("CHANNEL_ERROR");
+  opened[0].status("SUBSCRIBED");
+  assert.deepEqual(calls, { events: 4, notes: 1 }, "bağlantı dönünce hepsi yeniden yüklenir");
+  off1();
+  off2();
+  off3();
+  assert.equal(rt.realtimeStats().listeners, 0);
+  rt.subscribeTable("cift2", "events", () => {})();
+  assert.equal(opened.length, 2, "çift değişince yeni kanal");
+  assert.ok(removed.includes("ortak:cift1"));
+  delete require.cache[supaPath];
+});
+
+const ex = require("@/lib/expenses");
+
+test("ortak harcamalar: bakiye, hesaplaşma, özet", () => {
+  const me = "ece";
+  const can = "can";
+  const rows = [
+    { kind: "harcama", paid_by: me, amount: "500", payer_share: "50", spent_on: "2026-12-01", category: "market" },
+    { kind: "harcama", paid_by: can, amount: 300, payer_share: 50, spent_on: "2026-12-02", category: "yemek" },
+    { kind: "harcama", paid_by: can, amount: 120.5, payer_share: 100, spent_on: "2026-12-02", category: "diger" },
+    { kind: "harcama", paid_by: me, amount: 80, payer_share: 0, spent_on: "2026-12-03", category: "hediye" },
+  ];
+  // Can bana: 250 (market) + 80 (hediye, hepsi onun) − 150 (yemek) = 180
+  assert.equal(ex.balanceCents(rows, me), 18000);
+  assert.equal(ex.balanceCents(rows, can), -18000, "karşı taraftan bakınca ters işaret");
+  const settled = [...rows, { kind: "odeme", paid_by: can, amount: 180, payer_share: 0, spent_on: "2026-12-04", category: "diger" }];
+  assert.equal(ex.balanceCents(settled, me), 0, "hesaplaşınca sıfır");
+  const s = ex.summarize(settled, me);
+  assert.equal(s.totalCents, 100050, "hesaplaşma ödemesi harcama sayılmaz");
+  assert.equal(s.byMeCents, 58000);
+  assert.equal(s.byPartnerCents, 42050);
+  assert.equal(s.categories[0].key, "market");
+  assert.equal(ex.formatCents(125050), "1.250,50 TL");
+  assert.equal(ex.formatCents(50000), "500 TL");
+  assert.equal(ex.formatCents(-1500), "-15 TL");
+  assert.equal(ex.balanceCents([{ kind: "harcama", paid_by: me, amount: 0.01, payer_share: 50, spent_on: "", category: "x" }], me), 1, "kuruş yuvarlama");
+  assert.equal(ex.expenseCategory("yok").key, "diger");
+});
+
+const yr = require("@/lib/yearReview");
+
+test("Yılımız: ilişki yılları, takvim yılları, en sevilen", () => {
+  const r = yr.yearRanges("2021-02-14", "2023-03-01");
+  assert.deepEqual(r.map((x) => x.label), ["3. yılımız", "2. yılımız", "1. yılımız"]);
+  assert.equal(r[2].start, "2021-02-14");
+  assert.equal(r[2].end, "2022-02-13");
+  assert.equal(r[0].current, true);
+  assert.equal(r[1].current, false);
+  const leap = yr.yearRanges("2020-02-29", "2021-06-01");
+  assert.equal(leap[0].start, "2021-02-28", "29 Şubat kuralı");
+  assert.equal(leap[1].end, "2021-02-27");
+  const cal = yr.yearRanges(null, "2026-12-02", 2024);
+  assert.deepEqual(cal.map((x) => x.label), ["2026", "2025", "2024"]);
+  assert.deepEqual(yr.yearRanges("2030-01-01", "2026-12-02").map((x) => x.label), ["2026"], "gelecek tarih: takvim yılı");
+  assert.deepEqual(yr.topValue(["Sezen Aksu", "sezen aksu", "Tarkan", null, ""]), { value: "Sezen Aksu", count: 2 });
+  assert.equal(yr.topValue([]), null);
+  assert.equal(yr.daysIn({ start: "2026-01-01", end: "2026-12-31" }, "2026-01-10"), 10);
+  assert.equal(yr.daysIn({ start: "2025-01-01", end: "2025-12-31" }, "2026-12-02"), 365);
+});

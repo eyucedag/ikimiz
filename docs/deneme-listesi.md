@@ -136,6 +136,23 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] (Android, Expo Go) adım sayımı yerine açıklama çıkıyor; eşinin adımları yine görünüyor
 - [ ] Bugün'de "Birlikte adımlar" kartı; "Diğer kategoriler"de dosya, sesli anı, yer sayıları
 
+## 8d. Günün Sorusu, Ortak Harcamalar, Yılımız, Randevu gecesi
+- [ ] Günün Sorusu: ikinize aynı soru; cevaplayınca eşin "cevapladı" bildirimi alıyor ama cevabını göremiyor (🔒)
+- [ ] Eşin de cevaplayınca iki cevap yan yana açılıyor; "Cevabımı düzenle"; önceki sorular listesi
+- [ ] Bugün'de Günün Sorusu kartı (soru + kim cevapladı)
+- [ ] Ortak Harcamalar: harcama ekle (açıklama, tutar, kim ödedi, yarı yarıya / hepsi ödeyenin / hepsi diğerinin / özel %, kategori, tarih)
+- [ ] Bakiye doğru: "Can sana X borçlu" / "Sen X borçlusun"; "Hesaplaş" → bakiye sıfırlanıyor
+- [ ] Ay okları; ay toplamı, kim ne ödedi, kategori çubukları; kayda dokununca düzenle / sil
+- [ ] Yılımız: ilişki yıllarına göre sekmeler; gün sayısı, anı/yer/mektup/jest/not/plan/kitap/soru/adım sayıları, polaroidler, ilklerimiz, yerler, şarkılar, harcama toplamı
+- [ ] Ne yapsak? → çevir → "Bu akşam 20:00" / "Cumartesi 20:00" takvime ekliyor (1 saat önce hatırlatma); "Başka bir gün seç" formu dolu açıyor
+
+## 8e. Android'e kurulan kendi sürüm (APK)
+- [ ] Bağlantıdan APK'yı indir, kur (bilinmeyen kaynak izni gerekebilir); açılıyor, giriş yapılabiliyor
+- [ ] Birlikte Atılan Adımlar: "Fiziksel etkinlik" izni soruluyor; uygulama açıkken yürüyünce adımlar artıyor
+- [ ] Davet kodu paylaşınca mesajda ikimiz://davet/… bağlantısı var; eşin telefonunda (APK kuruluysa) dokununca davet ekranı açılıyor
+- [ ] Gezdiğimiz Yerler'de harita yerine "Google Haritalar anahtarı eklenecek" yazısı çıkıyor, liste çalışıyor (çökmüyor)
+- [ ] Yeni yayınlanan güncellemeler APK'ya da geliyor (uygulamayı kapatıp aç)
+
 ## 9. Ayarlar
 - [ ] Ad değiştir, parola değiştir
 - [ ] Profil fotoğrafı ve çift fotoğrafı seç/değiştir/kaldır; Biz ve Bugün'de görünüyor

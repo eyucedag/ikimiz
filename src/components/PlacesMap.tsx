@@ -1,5 +1,6 @@
+import Constants, { ExecutionEnvironment } from "expo-constants";
 import { Component, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import MapView, { Marker } from "react-native-maps";
 
 import { Text } from "@/components/Text";
@@ -25,8 +26,25 @@ class MapBoundary extends Component<{ children: ReactNode }, { failed: boolean }
   }
 }
 
+/**
+ * Android'de uygulamanın kendi sürümü Google Maps anahtarı olmadan haritayı açarken çöker
+ * (Expo Go'da anahtar gerekmez). Anahtar eklenene kadar haritayı göstermeyiz; liste çalışır.
+ */
+const mapUnavailable =
+  Platform.OS === "android" &&
+  Constants.executionEnvironment !== ExecutionEnvironment.StoreClient &&
+  !Constants.expoConfig?.android?.config?.googleMaps?.apiKey;
+
 export function PlacesMap({ places, onSelect }: { places: Place[]; onSelect: (p: Place) => void }) {
   const pins = places.filter((p) => p.lat !== null && p.lng !== null);
+  if (mapUnavailable)
+    return (
+      <View style={[styles.map, styles.fallback]}>
+        <Text style={{ color: colors.muted, textAlign: "center" }}>
+          Harita bu sürümde henüz açık değil (Google Haritalar anahtarı eklenecek). Yerleriniz aşağıdaki listede.
+        </Text>
+      </View>
+    );
   const region = regionFor(pins.map((p) => ({ lat: p.lat!, lng: p.lng! })));
   return (
     <MapBoundary>

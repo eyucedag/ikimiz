@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { onTableChange } from "@/lib/db";
+import { subscribeTable } from "@/lib/realtime";
 import { errorMessage, supabase } from "@/lib/supabase";
 import { useAuth } from "@/providers/AuthProvider";
 
@@ -50,8 +51,6 @@ export function useCoupleTable<T extends { id: string }>(
   const [rows, setRows] = useState<T[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // Aynı tabloyu dinleyen birden çok ekran olabilir; her birinin kanalı ayrı olmalı.
-  const instanceId = useId();
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(() => {
@@ -85,19 +84,56 @@ export function useCoupleTable<T extends { id: string }>(
       if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(load, 150);
     };
-    const channel = supabase
-      .channel(`${table}:${coupleId}:${instanceId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table }, schedule)
-      .subscribe();
+    // Tüm ekranlar tek canlı kanalı paylaşır (lib/realtime)
+    const offRemote = subscribeTable(coupleId, table, schedule);
     const offLocal = onTableChange(table, () => {
       load();
     });
     return () => {
       if (timer.current) clearTimeout(timer.current);
       offLocal();
-      supabase.removeChannel(channel);
+      offRemote();
     };
-  }, [table, coupleId, instanceId, load]);
+  }, [table, coupleId, load]);
 
   return { rows, loading, error, reload: load };
+}
+
+/**
+ * Yalnızca satır sayısı gereken kartlar için: veriyi indirmeden sayar (HEAD isteği)
+ * ve tablo değişince yeniden sayar.
+ */
+export function useCoupleCount(table: string, match?: Record<string, string>) {
+  const { profile } = useAuth();
+  const coupleId = profile?.couple_id ?? null;
+  const matchKey = JSON.stringify(match ?? {});
+  const [count, setCount] = useState<number | null>(null);
+
+  const load = useCallback(() => {
+    if (!coupleId) return;
+    let q = supabase.from(table).select("id", { count: "exact", head: true });
+    for (const [col, val] of Object.entries(JSON.parse(matchKey) as Record<string, string>)) q = q.eq(col, val);
+    q.then(({ count, error }) => {
+      if (!error) setCount(count ?? 0);
+    });
+  }, [table, matchKey, coupleId]);
+
+  useEffect(() => {
+    if (!coupleId) return;
+    load();
+    let t: ReturnType<typeof setTimeout> | null = null;
+    const schedule = () => {
+      if (t) clearTimeout(t);
+      t = setTimeout(load, 300);
+    };
+    const offRemote = subscribeTable(coupleId, table, schedule);
+    const offLocal = onTableChange(table, schedule);
+    return () => {
+      if (t) clearTimeout(t);
+      offRemote();
+      offLocal();
+    };
+  }, [table, coupleId, load]);
+
+  return count;
 }

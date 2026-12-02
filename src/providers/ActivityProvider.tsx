@@ -203,6 +203,10 @@ export function activityHref(a: Activity) {
       return "/sesli-anilar" as const;
     case "place":
       return "/yerler" as const;
+    case "question":
+      return "/soru" as const;
+    case "expense":
+      return "/harcamalar" as const;
     case "locate":
       return "/nerdesin" as const;
     case "letter":

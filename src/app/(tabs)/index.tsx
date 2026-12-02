@@ -20,7 +20,7 @@ import {
   useContentWidth,
 } from "@/components/ui";
 import { WeeklySummary } from "@/components/WeeklySummary";
-import { useCoupleTable } from "@/hooks/useCoupleTable";
+import { useCoupleCount, useCoupleTable } from "@/hooks/useCoupleTable";
 import { pigeonFor, useLetters } from "@/hooks/useLetters";
 import { useSteps } from "@/hooks/useSteps";
 import { featuredBook, type Book } from "@/lib/books";
@@ -35,7 +35,10 @@ import {
   timeAgo,
   todayISO,
 } from "@/lib/dates";
-import type { Fact, Gift, NotebookEntry, Song, StepDay, Task } from "@/lib/categoryTypes";
+import type { Expense, NotebookEntry, QuestionAnswer, Song, StepDay } from "@/lib/categoryTypes";
+import { balanceCents, formatCents } from "@/lib/expenses";
+import { questionIndexFor, questionText } from "@/lib/questions";
+import { usePartnerAnswered } from "@/hooks/usePartnerAnswered";
 import { insertRow } from "@/lib/db";
 import { readPendingInvite } from "@/lib/invite";
 import { moodInfo } from "@/lib/moods";
@@ -374,6 +377,8 @@ function PairedHome({ today }: { today: string }) {
     sarki: <SongCard today={today} />,
     diger: <OtherCategoriesCard />,
     adimlar: <StepsCard today={today} />,
+    soru: <QuestionCard today={today} />,
+    harcama: <ExpenseCard />,
     kitaplar: (
       <SummaryCard
         catKey="kitaplar"
@@ -661,6 +666,40 @@ function SongCard({ today }: { today: string }) {
   );
 }
 
+/** Günün Sorusu: soru ve ikinizin durumu (cevaplar ekranda açılır). */
+function QuestionCard({ today }: { today: string }) {
+  const { profile, partner } = useAuth();
+  const { rows } = useCoupleTable<QuestionAnswer>("question_answers", { orderBy: "answer_date", match: { answer_date: today } });
+  const partnerAnswered = usePartnerAnswered(today);
+  const mine = rows.find((r) => r.user_id === profile?.id);
+  const name = partner?.display_name ?? "Partnerin";
+  const index = mine?.question_index ?? questionIndexFor(today, profile?.couple_id ?? "");
+  return (
+    <SummaryCard catKey="soru" title="Günün Sorusu" onPress={() => router.push("/soru")}>
+      <Text style={styles.big}>{questionText(index)}</Text>
+      <Text style={styles.meta}>
+        {mine ? "Cevapladın" : "Henüz cevaplamadın"} · {name} {partnerAnswered ? "cevapladı" : "cevaplamadı"}
+        {mine && partnerAnswered ? " · cevaplar açık 💬" : ""}
+      </Text>
+    </SummaryCard>
+  );
+}
+
+/** Ortak harcamalar: güncel bakiye. */
+function ExpenseCard() {
+  const { profile, partner } = useAuth();
+  const { rows } = useCoupleTable<Expense>("expenses", { orderBy: "spent_on" });
+  const b = balanceCents(rows, profile?.id ?? "");
+  const name = partner?.display_name ?? "Partnerin";
+  return (
+    <SummaryCard catKey="harcamalar" title="Ortak Harcamalar" onPress={() => router.push("/harcamalar")}>
+      <Text style={styles.big}>
+        {rows.length === 0 ? "Henüz harcama yok" : b === 0 ? "Ödeşiksiniz ✨" : b > 0 ? `${name} sana ${formatCents(b)} borçlu` : `Sen ${formatCents(-b)} borçlusun`}
+      </Text>
+    </SummaryCard>
+  );
+}
+
 /** Birlikte Atılan Adımlar: bugünkü iki sayı ve toplam. İzin istemez; verildiyse senkronlar. */
 function StepsCard({ today }: { today: string }) {
   const { profile, partner } = useAuth();
@@ -681,21 +720,23 @@ function StepsCard({ today }: { today: string }) {
 
 /** Bugün'de kartı olmayan kategorilere kısa bir bakış. */
 function OtherCategoriesCard() {
-  const { rows: tasks } = useCoupleTable<Task>("tasks", { orderBy: "created_at", match: { done: "false" } });
-  const { rows: notebook } = useCoupleTable<NotebookEntry>("notebook", { orderBy: "updated_at", descending: true });
-  const { rows: gifts } = useCoupleTable<Gift>("gifts", { orderBy: "created_at" });
-  const { rows: facts } = useCoupleTable<Fact>("facts", { orderBy: "title" });
-  const { rows: docs } = useCoupleTable<{ id: string }>("documents", { orderBy: "created_at" });
-  const { rows: voices } = useCoupleTable<{ id: string }>("voice_memories", { orderBy: "created_at" });
-  const { rows: places } = useCoupleTable<{ id: string }>("places", { orderBy: "created_at" });
+  // Yalnızca sayılar gerekiyor: satırları indirmeden say.
+  const openTasks = useCoupleCount("tasks", { done: "false" });
+  const { rows: notebook } = useCoupleTable<NotebookEntry>("notebook", { orderBy: "updated_at", descending: true, limit: 1 });
+  const gifts = useCoupleCount("gifts");
+  const facts = useCoupleCount("facts");
+  const docs = useCoupleCount("documents");
+  const voices = useCoupleCount("voice_memories");
+  const places = useCoupleCount("places");
+  const n = (v: number | null) => (v === null ? "…" : String(v));
   const items = [
-    { key: "gorevler", href: "/gorevler" as const, text: `${tasks.length} bekleyen görev` },
+    { key: "gorevler", href: "/gorevler" as const, text: `${n(openTasks)} bekleyen görev` },
     { key: "not-defteri", href: "/not-defteri" as const, text: notebook[0] ? `Son not: ${notebook[0].title}` : "Not defteri boş" },
-    { key: "hediye", href: "/hediye" as const, text: `${gifts.length} hediye fikri` },
-    { key: "bilgiler", href: "/bilgiler" as const, text: `${facts.length} bilgi` },
-    { key: "dokumanlar", href: "/dokumanlar" as const, text: `${docs.length} dosya ve bağlantı` },
-    { key: "sesli-anilar", href: "/sesli-anilar" as const, text: `${voices.length} sesli anı` },
-    { key: "yerler", href: "/yerler" as const, text: `${places.length} yer` },
+    { key: "hediye", href: "/hediye" as const, text: `${n(gifts)} hediye fikri` },
+    { key: "bilgiler", href: "/bilgiler" as const, text: `${n(facts)} bilgi` },
+    { key: "dokumanlar", href: "/dokumanlar" as const, text: `${n(docs)} dosya ve bağlantı` },
+    { key: "sesli-anilar", href: "/sesli-anilar" as const, text: `${n(voices)} sesli anı` },
+    { key: "yerler", href: "/yerler" as const, text: `${n(places)} yer` },
   ];
   return (
     <View style={styles.card}>

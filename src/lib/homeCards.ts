@@ -8,6 +8,8 @@ export const HOME_CARDS: { key: string; title: string; icon: string }[] = [
   { key: "not", title: "Partnerinden Not", icon: "💌" },
   { key: "ruh", title: "Ruh Halim", icon: "🙂" },
   { key: "listeler", title: "Listeler", icon: "🛒" },
+  { key: "soru", title: "Günün Sorusu", icon: "💬" },
+  { key: "harcama", title: "Ortak harcamalar", icon: "💸" },
   { key: "sarki", title: "Günün Şarkısı", icon: "🎵" },
   { key: "kitaplar", title: "Kitaplar", icon: "📚" },
   { key: "galeri", title: "Galeri", icon: "🖼️" },

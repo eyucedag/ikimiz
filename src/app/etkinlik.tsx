@@ -45,9 +45,16 @@ function confirmDelete(recurring: boolean): Promise<boolean> {
 }
 
 export default function EtkinlikEkrani() {
-  const params = useLocalSearchParams<{ id?: string; date?: string }>();
+  const params = useLocalSearchParams<{ id?: string; date?: string; title?: string; time?: string }>();
   if (!params.id)
-    return <EventForm initial={null} defaultDate={params.date ?? todayISO()} />;
+    return (
+      <EventForm
+        initial={null}
+        defaultDate={params.date ?? todayISO()}
+        defaultTitle={params.title}
+        defaultTime={params.time}
+      />
+    );
   return <EditEvent id={params.id} />;
 }
 
@@ -77,16 +84,20 @@ function EventForm({
   initial,
   onReload,
   defaultDate,
+  defaultTitle,
+  defaultTime,
 }: {
   initial: CalendarEvent | null; onReload?: () => void;
   defaultDate: string;
+  defaultTitle?: string;
+  defaultTime?: string;
 }) {
   const guard = useEditBase(initial?.updated_at);
   const editing = Boolean(initial);
 
-  const [title, setTitle] = useState(initial?.title ?? "");
+  const [title, setTitle] = useState(initial?.title ?? defaultTitle ?? "");
   const [date, setDate] = useState(initial?.event_date ?? defaultDate);
-  const [start, setStart] = useState(formatTime(initial?.start_time ?? null));
+  const [start, setStart] = useState(formatTime(initial?.start_time ?? defaultTime ?? null));
   const [end, setEnd] = useState(formatTime(initial?.end_time ?? null));
   const [note, setNote] = useState(initial?.note ?? "");
   const [location, setLocation] = useState(initial?.location ?? "");

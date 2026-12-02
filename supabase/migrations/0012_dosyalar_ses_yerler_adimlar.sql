@@ -147,7 +147,9 @@ begin
   new.path := old.path;
   new.mime_type := old.mime_type;
   new.size_bytes := old.size_bytes;
-  new.created_by := old.created_by;
+  if new.created_by is not null then
+    new.created_by := old.created_by; -- yalnızca hesap silinince boşalabilir
+  end if;
   new.updated_at := now();
   return new;
 end;
@@ -162,7 +164,9 @@ as $$
 begin
   new.path := old.path;
   new.duration_ms := old.duration_ms;
-  new.created_by := old.created_by;
+  if new.created_by is not null then
+    new.created_by := old.created_by; -- yalnızca hesap silinince boşalabilir
+  end if;
   return new;
 end;
 $$;

@@ -14,6 +14,7 @@ import Svg, { G, Path, Text as SvgText } from "react-native-svg";
 
 import { Body, Button, Card, colors, Message, Screen } from "@/components/ui";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
+import { addDays, formatShortDate, fromISODate, todayISO } from "@/lib/dates";
 import { deleteRows, insertRow } from "@/lib/db";
 import type { Idea } from "@/lib/supabase";
 import { spinTarget } from "@/lib/wheel";
@@ -98,6 +99,13 @@ function confirm(message: string): Promise<boolean> {
   );
 }
 
+/** Bugünden sonraki ilk cumartesi (bugün cumartesiyse bir sonraki hafta). */
+function comingSaturday() {
+  const today = todayISO();
+  const dow = fromISODate(today).getDay();
+  return addDays(today, (6 - dow + 7) % 7 || 7);
+}
+
 /** "Ne yapsak?" çarkı: ortak fikir havuzundan rastgele bir öneri seçer. */
 export default function NeYapsakEkrani() {
   const { width } = useWindowDimensions();
@@ -120,7 +128,29 @@ export default function NeYapsakEkrani() {
   const [emoji, setEmoji] = useState(EMOJIS[0]);
   const [error, setError] = useState<string | null>(null);
 
+  const [planning, setPlanning] = useState(false);
+  const [planMsg, setPlanMsg] = useState<{ text: string; tone: "error" | "success" } | null>(null);
+
+  /** Çıkan fikri tek dokunuşla randevu gecesi planı yap (eşine de bildirim gider). */
+  async function planla(idea: Idea, date: string) {
+    setPlanning(true);
+    const { error } = await insertRow("events", {
+      title: `${idea.emoji} ${idea.text}`,
+      event_date: date,
+      start_time: "20:00",
+      note: "Randevu gecesi 💞 (Ne yapsak? çarkından)",
+      reminder_minutes: 60,
+    });
+    setPlanning(false);
+    setPlanMsg(
+      error
+        ? { text: error, tone: "error" }
+        : { text: `Takvime eklendi: ${formatShortDate(date)} 20:00 · 1 saat önce hatırlatılır.`, tone: "success" },
+    );
+  }
+
   function cevir() {
+    setPlanMsg(null);
     if (spinning || ideas.length < 2) return;
     setWinner(null);
     let pool = wheel;
@@ -251,7 +281,26 @@ export default function NeYapsakEkrani() {
           <Text style={styles.winner}>
             {winner.emoji} {winner.text}
           </Text>
-          <Body muted>Bu akşamın planı belli! 🎉</Body>
+          <Body muted>Bu akşamın planı belli! 🎉 Randevu gecesi olarak takvime ekleyin:</Body>
+          <View style={styles.planRow}>
+            <View style={{ flex: 1 }}>
+              <Button title="Bu akşam 20:00" variant="secondary" onPress={() => planla(winner, todayISO())} loading={planning} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button title="Cumartesi 20:00" variant="secondary" onPress={() => planla(winner, comingSaturday())} loading={planning} />
+            </View>
+          </View>
+          <Button
+            title="📅 Başka bir gün seç"
+            variant="link"
+            onPress={() =>
+              router.push({
+                pathname: "/etkinlik",
+                params: { title: `${winner.emoji} ${winner.text}`, date: comingSaturday(), time: "20:00" },
+              })
+            }
+          />
+          <Message text={planMsg?.text ?? null} tone={planMsg?.tone} />
           <Button
             title="Yaptık! Anı olarak kaydet"
             variant="secondary"
@@ -323,6 +372,7 @@ export default function NeYapsakEkrani() {
 }
 
 const styles = StyleSheet.create({
+  planRow: { flexDirection: "row", gap: 8 },
   pointer: {
     fontSize: 28,
     color: colors.primary,
