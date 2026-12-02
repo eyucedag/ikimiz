@@ -78,6 +78,8 @@ export const CATEGORIES: Category[] = [
     title: "Dokümanlar",
     icon: "📎",
     color: "#4A5A70",
+    href: "/dokumanlar",
+    needsPartner: true,
     keywords: "dosya bağlantı pdf",
   },
   {
@@ -94,6 +96,8 @@ export const CATEGORIES: Category[] = [
     title: "Sesli Anılar",
     icon: "🎙️",
     color: "#7A3E9D",
+    href: "/sesli-anilar",
+    needsPartner: true,
     keywords: "ses kayıt",
   },
   {
@@ -146,6 +150,8 @@ export const CATEGORIES: Category[] = [
     title: "Gezdiğimiz Yerler",
     icon: "🗺️",
     color: "#2E86AB",
+    href: "/yerler",
+    needsPartner: true,
     keywords: "harita seyahat",
   },
   {
@@ -153,6 +159,8 @@ export const CATEGORIES: Category[] = [
     title: "Birlikte Atılan Adımlar",
     icon: "👣",
     color: "#5D8A3A",
+    href: "/adimlar",
+    needsPartner: true,
     keywords: "adım yürüyüş",
   },
   {

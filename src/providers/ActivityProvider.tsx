@@ -197,6 +197,12 @@ export function activityHref(a: Activity) {
       return "/gorevler" as const;
     case "song":
       return "/sarki" as const;
+    case "document":
+      return "/dokumanlar" as const;
+    case "voice":
+      return "/sesli-anilar" as const;
+    case "place":
+      return "/yerler" as const;
     case "locate":
       return "/nerdesin" as const;
     case "letter":

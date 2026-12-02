@@ -219,6 +219,34 @@ function RootNavigator() {
             name="bilgiler"
             options={{ ...pushedHeader, title: "📌 Bilinmesi Gerekenler" }}
           />
+          <Stack.Screen
+            name="dokumanlar/index"
+            options={{ ...pushedHeader, title: "📎 Dokümanlar" }}
+          />
+          <Stack.Screen
+            name="dokumanlar/duzenle"
+            options={{ ...modal, title: "Doküman" }}
+          />
+          <Stack.Screen
+            name="sesli-anilar/index"
+            options={{ ...pushedHeader, title: "🎙️ Sesli Anılar" }}
+          />
+          <Stack.Screen
+            name="sesli-anilar/kaydet"
+            options={{ ...modal, title: "Sesli anı kaydet" }}
+          />
+          <Stack.Screen
+            name="yerler/index"
+            options={{ ...pushedHeader, title: "🗺️ Gezdiğimiz Yerler" }}
+          />
+          <Stack.Screen
+            name="yerler/duzenle"
+            options={{ ...modal, title: "Yer" }}
+          />
+          <Stack.Screen
+            name="adimlar"
+            options={{ ...pushedHeader, title: "👣 Birlikte Atılan Adımlar" }}
+          />
         </Stack.Protected>
       </Stack>
       {signedIn && <KissOverlay />}

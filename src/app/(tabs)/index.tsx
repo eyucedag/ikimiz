@@ -21,6 +21,7 @@ import {
 import { WeeklySummary } from "@/components/WeeklySummary";
 import { useCoupleTable } from "@/hooks/useCoupleTable";
 import { pigeonFor, useLetters } from "@/hooks/useLetters";
+import { useSteps } from "@/hooks/useSteps";
 import { featuredBook, type Book } from "@/lib/books";
 import { resolveCards } from "@/lib/homeCards";
 import { plantState, type Plant, type Watering } from "@/lib/plant";
@@ -33,7 +34,7 @@ import {
   timeAgo,
   todayISO,
 } from "@/lib/dates";
-import type { Fact, Gift, NotebookEntry, Song, Task } from "@/lib/categoryTypes";
+import type { Fact, Gift, NotebookEntry, Song, StepDay, Task } from "@/lib/categoryTypes";
 import { insertRow } from "@/lib/db";
 import { readPendingInvite } from "@/lib/invite";
 import { moodInfo } from "@/lib/moods";
@@ -370,6 +371,7 @@ function PairedHome({ today }: { today: string }) {
     ),
     sarki: <SongCard today={today} />,
     diger: <OtherCategoriesCard />,
+    adimlar: <StepsCard today={today} />,
     kitaplar: (
       <SummaryCard
         catKey="kitaplar"
@@ -642,17 +644,41 @@ function SongCard({ today }: { today: string }) {
   );
 }
 
+/** Birlikte Atılan Adımlar: bugünkü iki sayı ve toplam. İzin istemez; verildiyse senkronlar. */
+function StepsCard({ today }: { today: string }) {
+  const { profile, partner } = useAuth();
+  const { mine } = useSteps({ ask: false });
+  const { rows } = useCoupleTable<StepDay>("steps", { orderBy: "step_date", match: { step_date: today } });
+  const me = mine ?? rows.find((r) => r.user_id === profile?.id)?.steps ?? 0;
+  const them = rows.find((r) => r.user_id === partner?.id)?.steps ?? 0;
+  const n = (v: number) => v.toLocaleString("tr-TR");
+  return (
+    <SummaryCard catKey="adimlar" title="Birlikte Atılan Adımlar" onPress={() => router.push("/adimlar")}>
+      <Text style={styles.big}>👣 Birlikte {n(me + them)} adım</Text>
+      <Text style={styles.meta}>
+        Sen {n(me)} + {partner?.display_name ?? "Partnerin"} {n(them)}
+      </Text>
+    </SummaryCard>
+  );
+}
+
 /** Bugün'de kartı olmayan kategorilere kısa bir bakış. */
 function OtherCategoriesCard() {
   const { rows: tasks } = useCoupleTable<Task>("tasks", { orderBy: "created_at", match: { done: "false" } });
   const { rows: notebook } = useCoupleTable<NotebookEntry>("notebook", { orderBy: "updated_at", descending: true });
   const { rows: gifts } = useCoupleTable<Gift>("gifts", { orderBy: "created_at" });
   const { rows: facts } = useCoupleTable<Fact>("facts", { orderBy: "title" });
+  const { rows: docs } = useCoupleTable<{ id: string }>("documents", { orderBy: "created_at" });
+  const { rows: voices } = useCoupleTable<{ id: string }>("voice_memories", { orderBy: "created_at" });
+  const { rows: places } = useCoupleTable<{ id: string }>("places", { orderBy: "created_at" });
   const items = [
     { key: "gorevler", href: "/gorevler" as const, text: `${tasks.length} bekleyen görev` },
     { key: "not-defteri", href: "/not-defteri" as const, text: notebook[0] ? `Son not: ${notebook[0].title}` : "Not defteri boş" },
     { key: "hediye", href: "/hediye" as const, text: `${gifts.length} hediye fikri` },
     { key: "bilgiler", href: "/bilgiler" as const, text: `${facts.length} bilgi` },
+    { key: "dokumanlar", href: "/dokumanlar" as const, text: `${docs.length} dosya ve bağlantı` },
+    { key: "sesli-anilar", href: "/sesli-anilar" as const, text: `${voices.length} sesli anı` },
+    { key: "yerler", href: "/yerler" as const, text: `${places.length} yer` },
   ];
   return (
     <View style={styles.card}>

@@ -423,3 +423,42 @@ test("fotoğraf çekim tarihi (EXIF)", () => {
   assert.equal(fmt.exifDate(null), null);
   assert.equal(fmt.exifDate({}), null);
 });
+
+const fu = require("@/lib/fileUtils");
+
+test("dosya türü, boyut ve güvenli ad", () => {
+  assert.equal(fu.resolveMime("kira.pdf", null), "application/pdf");
+  assert.equal(fu.resolveMime("Sözleşme.DOCX", "application/octet-stream"), "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+  assert.equal(fu.resolveMime("foto.heic", "image/heic"), "image/heic");
+  assert.equal(fu.resolveMime("virus.exe", "application/x-msdownload"), null);
+  assert.equal(fu.fileTypeLabel("application/pdf"), "PDF");
+  assert.equal(fu.fileTypeLabel("application/msword"), "Word");
+  assert.equal(fu.fileTypeLabel("image/png"), "Görsel");
+  assert.equal(fu.formatBytes(532), "532 B");
+  assert.equal(fu.formatBytes(1536), "1,5 KB");
+  assert.equal(fu.formatBytes(2_400_000), "2,3 MB");
+  assert.equal(fu.safeFileName("Kira Sözleşmesi (2026).pdf"), "Kira-Sozlesmesi-2026.pdf");
+  assert.equal(fu.safeFileName("../../gizli.pdf"), "gizli.pdf");
+  assert.ok(!fu.safeFileName("a/../b.pdf").includes("/"));
+  assert.equal(fu.safeFileName("çğış"), "cgis");
+  assert.equal(fu.safeFileName("///"), "dosya");
+  assert.equal(fu.displayNameFromFile("Tatil rezervasyonu.pdf"), "Tatil rezervasyonu");
+});
+
+test("ses süresi, koordinat, harita bölgesi, adım biriktirme", () => {
+  assert.equal(fu.formatDuration(65_000), "1:05");
+  assert.equal(fu.formatDuration(180_000), "3:00");
+  assert.equal(fu.formatDuration(0), "0:00");
+  assert.deepEqual(fu.parseLatLng("41.0082, 28.9784"), { lat: 41.0082, lng: 28.9784 });
+  assert.deepEqual(fu.parseLatLng("36,2 29,64"), { lat: 36.2, lng: 29.64 });
+  assert.equal(fu.parseLatLng(""), null);
+  assert.equal(fu.parseLatLng("95, 10"), undefined, "enlem sınırı");
+  assert.equal(fu.parseLatLng("Kaş"), undefined);
+  const r = fu.regionFor([{ lat: 36, lng: 29 }, { lat: 41, lng: 29 }]);
+  assert.equal(r.latitude, 38.5);
+  assert.ok(r.latitudeDelta >= 5);
+  assert.equal(fu.regionFor([]).latitude, 39);
+  assert.deepEqual(fu.addSteps({ date: "2026-12-02", steps: 1000 }, "2026-12-02", 250), { date: "2026-12-02", steps: 1250 });
+  assert.deepEqual(fu.addSteps({ date: "2026-12-01", steps: 9000 }, "2026-12-02", 10), { date: "2026-12-02", steps: 10 }, "yeni gün sıfırdan");
+  assert.equal(fu.addSteps(null, "2026-12-02", 999999).steps, 200000);
+});

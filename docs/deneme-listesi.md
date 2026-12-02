@@ -99,11 +99,28 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] Bugün: "Günün Şarkısı" ve "Diğer kategoriler" kartları; Kartları düzenle'de gizlenip sıralanabiliyor
 - [ ] Kategoriler'de bu beşi artık "Yakında" değil
 
+## 8c. Dokümanlar, Sesli Anılar, Gezdiğimiz Yerler, Adımlar
+- [ ] Dokümanlar → 🔗 Bağlantı ekle: ad + adres ("www.x.com" da olur); Aç, Kopyala, ✏️ düzenle, 🗑️ sil
+- [ ] 📎 Dosya ekle: önce "Dosya seç" (PDF / Word / görsel), sonra adı onayla, "Yükle ve kaydet" sırasında bekleme göstergesi
+- [ ] Dosya kartında tür, boyut, tarih; "Aç" tarayıcıda/uygulamada açıyor; "İndir / paylaş" ile Dosyalar'a kaydedilebiliyor
+- [ ] Eşin aynı dosyayı açabiliyor, yeniden adlandırabiliyor; Hepsi / Bağlantılar / Dosyalar sekmeleri
+- [ ] 20 MB'tan büyük dosya ya da desteklenmeyen tür anlaşılır hata veriyor
+- [ ] Sesli Anılar → Yeni kayıt: mikrofon izni; kayıt sırasında süre ve kalan süre; Durdur → dinle → başlık → Kaydet
+- [ ] 3 dakika dolunca kayıt kendiliğinden duruyor
+- [ ] Mikrofon izni reddedilince açıklama ve "Ayarları aç" çıkıyor, uygulama kullanılmaya devam ediyor
+- [ ] Listede ▶ ile dinle / duraklat, ilerleme çubuğu; ✏️ başlık düzenle; 🗑️ sil; eşin de dinleyebiliyor
+- [ ] Gezdiğimiz Yerler: ad, tarih (isteğe bağlı), konum: "Adından konum bul", "Şu an buradayım" ya da elle "36.20, 29.64"; not
+- [ ] "Haritada gör" ile konumlu yerler haritada iğne olarak çıkıyor; iğneye dokununca ad ve tarih
+- [ ] Konumsuz yer de listede görünüyor; gelecek tarih reddediliyor
+- [ ] Birlikte Atılan Adımlar (iPhone): izin → bugünkü adımın; eşinin adımı ve "Birlikte X adım"; son 6 gün çubukları
+- [ ] (Android, Expo Go) adım sayımı yerine açıklama çıkıyor; eşinin adımları yine görünüyor
+- [ ] Bugün'de "Birlikte adımlar" kartı; "Diğer kategoriler"de dosya, sesli anı, yer sayıları
+
 ## 9. Ayarlar
 - [ ] Ad değiştir, parola değiştir
 - [ ] Profil fotoğrafı ve çift fotoğrafı seç/değiştir/kaldır; Biz ve Bugün'de görünüyor
 - [ ] Birliktelik tarihi (GG.AA.YYYY); gelecek tarih reddediliyor
-- [ ] "Verilerimi indir" → paylaşma menüsü, JSON dosyası kaydedilebiliyor (not defteri, görevler, şarkılar, hediyeler, bilgiler, kitaplar, mektuplar dahil)
+- [ ] "Verilerimi indir" → paylaşma menüsü, JSON dosyası kaydedilebiliyor (not defteri, görevler, şarkılar, hediyeler, bilgiler, kitaplar, mektuplar, dokümanlar, sesli anılar, yerler, adımlar dahil)
 - [ ] Bildirim ayarları: bir türü kapat → eşin o türü gönderince bildirim gelmiyor
 - [ ] Sessiz saatler (ör. şu an dahil) → eşinden bildirim gelmiyor; kapatınca geliyor
 
@@ -121,3 +138,4 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - "Parolamı unuttum" e-postasındaki bağlantı Expo Go'da uygulamaya dönmüyor.
 - Android'de Expo Go uygulama tamamen kapalıyken bildirim gösteremiyor.
 - Davet bağlantısı Expo Go'da çalışmaz; kod ile eşleşilir.
+- Android'de Expo Go adım sayma iznini içermez; adımlar uygulamanın kendi sürümünde sayılır. Android'de adımlar uygulama açıkken sayılır.

@@ -4,7 +4,7 @@ Bir çiftin günlük hayatını birlikte düzenleyip anılarını biriktirdiği 
 
 ## Kurulum
 
-1. **Supabase projesi** oluştur → SQL Editor'da `supabase/migrations/` içindeki dosyaları numara sırasıyla (0001 … 0011) çalıştır.
+1. **Supabase projesi** oluştur → SQL Editor'da `supabase/migrations/` içindeki dosyaları numara sırasıyla (0001 … 0012) çalıştır.
 2. Supabase → Authentication → URL Configuration: *Site URL* olarak `ikimiz://` ekle (doğrulama ve parola sıfırlama bağlantıları için).
 3. `.env.example` dosyasını `.env` olarak kopyala ve Project Settings → API'deki URL ile *anon public* anahtarı gir.
 4. `npm install` ve `npx expo start` → telefonda Expo Go ile QR kodu okut.
@@ -20,6 +20,9 @@ npm run test:e2e    # uçtan uca: gerçek Supabase'e 3 test kullanıcısıyla ba
                     # tüm özellikleri ve erişim kurallarını dener, sonunda hesapları siler
 ```
 
+Mağaza / geliştirme sürümünde harita için Google Maps API anahtarı gerekir (Expo Go'da gerekmez);
+Android'de adım sayımı da yalnızca geliştirme/mağaza sürümünde çalışır.
+
 `test:e2e` için `.env` dolu ve Supabase'de e-posta doğrulaması kapalı olmalı.
 Bir vekil sunucu (proxy) arkasındaysanız `NODE_USE_ENV_PROXY=1 npm run test:e2e`.
 
@@ -31,7 +34,8 @@ Bir vekil sunucu (proxy) arkasındaysanız `NODE_USE_ENV_PROXY=1 npm run test:e2
 src/app/(tabs)/        Bugün · Kategoriler · Takvim · Bildirimler · Ayarlar
 src/app/               kategori ekranları (listeler, ozel-gunler, ruh-halim, notlar, anilar,
                        jestler, ne-yapsak, ilklerimiz, bitki, kitaplar, mektup, nerdesin,
-                       not-defteri, gorevler, sarki, hediye, bilgiler), eslestir, etkinlik,
+                       not-defteri, gorevler, sarki, hediye, bilgiler, dokumanlar,
+                       sesli-anilar, yerler, adimlar), eslestir, etkinlik,
                        bildirim-ayarlari, kartlar
 src/components/        ui (tema), Text (Manrope), kartlar, sayaç, öpücük animasyonu
 src/providers/         Auth (oturum, eşleşme durumu), Activity (Bildirimler), NotificationsBridge

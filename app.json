@@ -46,6 +46,19 @@
         {
           "locationWhenInUsePermission": "“Aşkım nerdesin?” ile partnerinin yönünü ve mesafesini görmek, mektup uçuş süresini hesaplamak için konumuna erişim gerekiyor. Konumun yalnızca uygulama açıkken ve sen paylaştığında kullanılır."
         }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Sesli anı kaydedebilmek için mikrofona erişim gerekiyor. Kayıt yalnızca sen “Kayıt başlat”a dokunduğunda yapılır.",
+          "enableBackgroundRecording": false
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Birlikte attığınız adımları gösterebilmek için telefonunun adım sayımına erişim gerekiyor."
+        }
       ]
     ],
     "scheme": "ikimiz",

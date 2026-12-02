@@ -548,6 +548,90 @@ test("11e. Kategoriler: not defteri, görevler, şarkı, hediye, bilgiler", { ti
   assert.ok(data.profil, "önceki içerik de var");
 });
 
+test("11f. Dokümanlar, sesli anılar, gezdiğimiz yerler, adımlar", { timeout: 120_000 }, async () => {
+  const cid = ok(await ece.db.from("profiles").select("couple_id").eq("id", ece.id).single(), "çift").couple_id;
+  const strangerCid = crypto.randomUUID();
+  const store = (u) => u.db.storage.from("ikimiz");
+  const uploaded = [];
+
+  // Bağlantı
+  ok(await ece.db.from("documents").insert({ kind: "link", name: "Otel", url: "https://example.com/otel" }), "bağlantı");
+  assert.ok((await ece.db.from("documents").insert({ kind: "link", name: "x", url: "javascript:alert(1)" })).error, "geçersiz adres");
+  assert.ok((await ece.db.from("documents").insert({ kind: "link", name: "x" })).error, "adressiz bağlantı");
+
+  // Dosya: önce depoya yükle, sonra kaydet; yol yalnızca kendi çiftinin klasörü
+  const docId = crypto.randomUUID();
+  const path = `${cid}/dokumanlar/${docId}-kira.pdf`;
+  const pdf = Buffer.from("%PDF-1.4\n% test\n");
+  ok(await store(ece).upload(path, pdf, { contentType: "application/pdf" }), "pdf yükle");
+  uploaded.push(path);
+  assert.ok((await store(ece).upload(`${cid}/dokumanlar/x.exe`, pdf, { contentType: "application/x-msdownload" })).error, "desteklenmeyen tür");
+  ok(await ece.db.from("documents").insert({ id: docId, kind: "file", name: "Kira sözleşmesi", path, mime_type: "application/pdf", size_bytes: pdf.length }), "dosya kaydı");
+  assert.ok(
+    (await ece.db.from("documents").insert({ kind: "file", name: "x", path: `${strangerCid}/dokumanlar/a.pdf` })).error,
+    "başka çiftin klasörü",
+  );
+  assert.ok((await ece.db.from("documents").insert({ kind: "file", name: "x", path: `${cid}/anilar/a.pdf` })).error, "yanlış klasör");
+  // Can açar ve yeniden adlandırır; yol değiştirilemez
+  ok(await can.db.from("documents").update({ name: "Kira 2026", path: `${cid}/dokumanlar/baska.pdf` }).eq("id", docId), "yeniden adlandır");
+  const doc = ok(await can.db.from("documents").select("name, path").eq("id", docId).single(), "okur");
+  assert.equal(doc.name, "Kira 2026");
+  assert.equal(doc.path, path, "dosya yolu kilitli");
+  const dl = ok(await store(can).download(path), "Can indirir");
+  assert.equal((await dl.text()).slice(0, 8), "%PDF-1.4");
+  assert.ok((await store(yabanci).download(path)).error, "yabancı indiremez");
+  assert.equal(ok(await yabanci.db.from("documents").select("id"), "Yabancı").length, 0);
+
+  // Sesli anı: en fazla ~3 dk, kendi klasöründe
+  const voicePath = `${cid}/sesli/${crypto.randomUUID()}.m4a`;
+  ok(await store(can).upload(voicePath, Buffer.from("ses"), { contentType: "audio/mp4" }), "ses yükle");
+  uploaded.push(voicePath);
+  const voice = ok(await can.db.from("voice_memories").insert({ title: "Günaydın", path: voicePath, duration_ms: 42_000 }).select().single(), "sesli anı");
+  assert.ok((await can.db.from("voice_memories").insert({ title: "uzun", path: voicePath, duration_ms: 400_000 })).error, "3 dakikadan uzun");
+  assert.ok((await can.db.from("voice_memories").insert({ title: "x", path: `${strangerCid}/sesli/a.m4a`, duration_ms: 1000 })).error, "başka klasör");
+  ok(await ece.db.from("voice_memories").update({ title: "Sabah", duration_ms: 1 }).eq("id", voice.id), "başlık düzenle");
+  const v = ok(await can.db.from("voice_memories").select("title, duration_ms").eq("id", voice.id).single(), "okur");
+  assert.equal(v.title, "Sabah");
+  assert.equal(v.duration_ms, 42_000, "süre kilitli");
+
+  // Yerler
+  ok(await ece.db.from("places").insert({ name: "Kaş", visited_on: "2023-08-14", lat: 36.2, lng: 29.64, note: "gün batımı" }), "yer");
+  ok(await ece.db.from("places").insert({ name: "Kapadokya" }), "konumsuz yer");
+  assert.ok((await ece.db.from("places").insert({ name: "x", lat: 36 })).error, "boylamsız enlem");
+  assert.ok((await ece.db.from("places").insert({ name: "x", lat: 95, lng: 10 })).error, "geçersiz enlem");
+  assert.ok((await ece.db.from("places").insert({ name: "x", visited_on: "2999-01-01" })).error, "gelecek tarih");
+  assert.equal(ok(await can.db.from("places").select("id"), "Can görür").length, 2);
+
+  // Adımlar: herkes kendi gününü yazar, ikisi de okur
+  const day = today();
+  const stepUp = (u, steps, date = day) => u.db.from("steps").upsert({ user_id: u.id, step_date: date, steps }, { onConflict: "user_id,step_date" });
+  ok(await stepUp(ece, 5200), "Ece adım");
+  ok(await stepUp(ece, 5400), "Ece günceller");
+  ok(await stepUp(can, 6100), "Can adım");
+  const steps = ok(await ece.db.from("steps").select("user_id, steps").eq("step_date", day), "adımlar");
+  assert.equal(steps.reduce((s, r) => s + r.steps, 0), 11_500);
+  assert.ok((await can.db.from("steps").insert({ user_id: ece.id, step_date: day, steps: 1 })).error, "başkası adına");
+  assert.ok((await stepUp(can, 100, "2025-01-01")).error, "eski güne yazılamaz");
+  assert.ok((await stepUp(can, -5)).error, "negatif");
+  assert.equal(ok(await yabanci.db.from("steps").select("id"), "Yabancı").length, 0);
+
+  // Bildirimler ve veri indirme
+  const types = ok(await can.db.from("activity").select("type"), "Can bildirim").map((a) => a.type);
+  assert.ok(types.includes("document") && types.includes("place"));
+  assert.ok(ok(await ece.db.from("activity").select("type"), "Ece bildirim").some((a) => a.type === "voice"));
+  const data = ok(await ece.db.rpc("export_my_data"), "indir");
+  assert.equal(data.dokumanlar.length, 2);
+  assert.equal(data.sesli_anilar.length, 1);
+  assert.equal(data.gezdigimiz_yerler.length, 2);
+  assert.equal(data.adimlar.length, 2);
+  assert.ok(data.not_defteri, "önceki bölümler de var");
+
+  // Temizlik: depodaki test dosyaları
+  ok(await store(ece).remove(uploaded), "dosyaları sil");
+  // (indirme uç noktası kısa süre önbellekte tutabildiği için klasör listesine bakılır)
+  assert.equal(ok(await store(can).list(`${cid}/dokumanlar`), "liste").length, 0, "silindi");
+});
+
 test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", async () => {
   ok(await ece.db.rpc("leave_couple"), "bitir");
   assert.equal(ok(await ece.db.from("notes").select("id"), "Ece notlar").length, 0, "bitmiş çiftin verisi görünmemeli");

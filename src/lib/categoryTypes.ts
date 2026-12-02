@@ -51,3 +51,48 @@ export type Fact = {
   value: string;
   updated_at: string;
 };
+
+export type DocumentItem = {
+  id: string;
+  couple_id: string;
+  created_by: string | null;
+  kind: "link" | "file";
+  name: string;
+  url: string | null;
+  path: string | null;
+  mime_type: string | null;
+  size_bytes: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type VoiceMemory = {
+  id: string;
+  couple_id: string;
+  created_by: string | null;
+  title: string;
+  path: string;
+  duration_ms: number;
+  created_at: string;
+};
+
+export type Place = {
+  id: string;
+  couple_id: string;
+  created_by: string | null;
+  name: string;
+  visited_on: string | null;
+  lat: number | null;
+  lng: number | null;
+  note: string | null;
+  created_at: string;
+};
+
+export type StepDay = {
+  id: string;
+  couple_id: string;
+  user_id: string;
+  step_date: string;
+  steps: number;
+  updated_at: string;
+};

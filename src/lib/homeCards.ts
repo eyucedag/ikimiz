@@ -15,6 +15,7 @@ export const HOME_CARDS: { key: string; title: string; icon: string }[] = [
   { key: "haftalik", title: "Haftalık özet", icon: "💞" },
   { key: "gorevler", title: "Görevlerin", icon: "☑️" },
   { key: "gecen-yil", title: "Geçen yıl bugün", icon: "📸" },
+  { key: "adimlar", title: "Birlikte adımlar", icon: "👣" },
   { key: "diger", title: "Diğer kategoriler", icon: "🧩" },
 ];
 

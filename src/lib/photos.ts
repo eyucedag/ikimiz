@@ -117,7 +117,7 @@ type Signed = { url: string; expiresAt: number };
 const memory = new Map<string, Signed>();
 const inflight = new Map<string, Promise<string | null>>();
 
-async function signedUrl(path: string): Promise<string | null> {
+export async function signedUrl(path: string): Promise<string | null> {
   const now = Date.now();
   const hit = memory.get(path);
   // Süresi dolmamışsa kayıtlı adresi kullan; görüntünün kendisi diskte önbellekte (cacheKey = yol).
