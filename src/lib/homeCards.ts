@@ -8,12 +8,14 @@ export const HOME_CARDS: { key: string; title: string; icon: string }[] = [
   { key: "not", title: "Partnerinden Not", icon: "💌" },
   { key: "ruh", title: "Ruh Halim", icon: "🙂" },
   { key: "listeler", title: "Listeler", icon: "🛒" },
+  { key: "sarki", title: "Günün Şarkısı", icon: "🎵" },
   { key: "kitaplar", title: "Kitaplar", icon: "📚" },
   { key: "galeri", title: "Galeri", icon: "🖼️" },
   { key: "geri-sayim", title: "Geri sayımlar", icon: "⏳" },
   { key: "haftalik", title: "Haftalık özet", icon: "💞" },
   { key: "gorevler", title: "Görevlerin", icon: "☑️" },
   { key: "gecen-yil", title: "Geçen yıl bugün", icon: "📸" },
+  { key: "diger", title: "Diğer kategoriler", icon: "🧩" },
 ];
 
 export type HomeCardPrefs = { order?: string[]; hidden?: string[] };

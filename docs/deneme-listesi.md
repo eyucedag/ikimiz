@@ -86,11 +86,24 @@ Uygulamayı Expo Go'da aç: `exp://u.expo.dev/6d0fb1e3-3583-4131-8f52-2c356a4066
 - [ ] Eşin fotoğrafı kendi telefonunda görebiliyor
 - [ ] Çok sayıda anıda "Daha fazla" ile eski anılar yükleniyor
 
+- [ ] Galeri polaroid görünümünde (beyaz çerçeve, hafif eğik)
+- [ ] "✂️ Galeriden kırparak seç" ile kırpma ekranı açılıyor, kırpılmış hâli kaydediliyor
+- [ ] Yeni anıda galeriden eski bir fotoğraf seçince tarih çekim gününe ayarlanıyor ("Tarih, fotoğrafın çekildiği günden alındı"); tarihi elle değiştirdiysen dokunmuyor
+
+## 8b. Diğer kategoriler
+- [ ] Not Defteri: başlık + uzun metin; listede kapalı, başlığa dokununca açılıyor; ✏️ düzenle, 🗑️ sil onayı; eşinde "Not Defteri'ne yazdı" bildirimi
+- [ ] Görevler: üstte toplam / tamamlanan / bekleyen; kutuya dokununca üstü çiziliyor, "X tamamladı"; göreve dokununca düzenle/sil
+- [ ] Günün Şarkısı: ikinizin bugünkü şarkısı yan yana; aynı gün yeniden seçince değişiyor; bağlantıya dokununca Spotify/YouTube açılıyor; geçmiş günler listeleniyor
+- [ ] Hediye Radarı: ad, açıklama, fiyat ("1.250" → 1.250 TL), bağlantı; "Bağlantıyı aç" ve "Kopyala"; yanlış fiyat/bağlantıda anlaşılır hata; eşine bildirim GİTMİYOR
+- [ ] Bilinmesi Gerekenler: hazır öneriler (Ayakkabı numarası…) ile ekle; düzenle/sil; alfabetik sıra
+- [ ] Bugün: "Günün Şarkısı" ve "Diğer kategoriler" kartları; Kartları düzenle'de gizlenip sıralanabiliyor
+- [ ] Kategoriler'de bu beşi artık "Yakında" değil
+
 ## 9. Ayarlar
 - [ ] Ad değiştir, parola değiştir
 - [ ] Profil fotoğrafı ve çift fotoğrafı seç/değiştir/kaldır; Biz ve Bugün'de görünüyor
 - [ ] Birliktelik tarihi (GG.AA.YYYY); gelecek tarih reddediliyor
-- [ ] "Verilerimi indir" → paylaşma menüsü, JSON dosyası kaydedilebiliyor
+- [ ] "Verilerimi indir" → paylaşma menüsü, JSON dosyası kaydedilebiliyor (not defteri, görevler, şarkılar, hediyeler, bilgiler, kitaplar, mektuplar dahil)
 - [ ] Bildirim ayarları: bir türü kapat → eşin o türü gönderince bildirim gelmiyor
 - [ ] Sessiz saatler (ör. şu an dahil) → eşinden bildirim gelmiyor; kapatınca geliyor
 

@@ -485,6 +485,69 @@ test("11d. Ortak yuva: bitki, kitaplar, mektup, konum, kartlar", { timeout: 200_
   assert.deepEqual(ok(await ece.db.from("profiles").select("home_cards").eq("id", ece.id).single(), "kontrol").home_cards.hidden, ["galeri"]);
 });
 
+test("11e. Kategoriler: not defteri, görevler, şarkı, hediye, bilgiler", { timeout: 120_000 }, async () => {
+  const day = today();
+
+  // Not Defteri: ikisi de düzenler; yabancı görmez; partnere bildirim
+  const nb = ok(await ece.db.from("notebook").insert({ title: "Tatil planı", body: "1. gün Kaş\n2. gün Kalkan" }).select().single(), "not defteri");
+  ok(await can.db.from("notebook").update({ body: "güncel", updated_by: can.id, updated_at: new Date().toISOString() }).eq("id", nb.id), "Can düzenler");
+  assert.equal(ok(await ece.db.from("notebook").select("body, updated_by").eq("id", nb.id).single(), "okur").updated_by, can.id);
+  assert.ok((await ece.db.from("notebook").insert({ title: "" })).error, "boş başlık");
+  assert.equal(ok(await yabanci.db.from("notebook").select("id"), "Yabancı").length, 0);
+  assert.ok(ok(await can.db.from("activity").select("type"), "bildirim").some((a) => a.type === "notebook"));
+
+  // Görevler: tamamlayanı ve zamanı sunucu yazar, yeniden açınca temizlenir
+  const task = ok(await can.db.from("tasks").insert({ title: "Faturayı öde", description: "Elektrik" }).select().single(), "görev");
+  ok(await ece.db.from("tasks").update({ done: true, done_by: can.id }).eq("id", task.id), "Ece tamamlar");
+  let t = ok(await can.db.from("tasks").select("done, done_by, done_at").eq("id", task.id).single(), "durum");
+  assert.equal(t.done_by, ece.id, "tamamlayanı sunucu yazar");
+  assert.ok(t.done_at);
+  ok(await can.db.from("tasks").update({ done: false }).eq("id", task.id), "yeniden aç");
+  t = ok(await ece.db.from("tasks").select("done_by, done_at").eq("id", task.id).single(), "temiz");
+  assert.equal(t.done_by, null);
+  assert.equal(t.done_at, null);
+  assert.ok(ok(await can.db.from("activity").select("title"), "bildirim").some((a) => a.title.includes("tamamladı")));
+
+  // Günün Şarkısı: kişi başı günde bir; aynı gün yeniden seçmek günceller; başkasınınkini değiştiremez
+  const up = (u, title) => u.db.from("songs").upsert({ user_id: u.id, song_date: day, title, artist: "Sezen Aksu", url: "https://open.spotify.com/x" }, { onConflict: "user_id,song_date" });
+  ok(await up(ece, "Gidiyorum"), "Ece seçer");
+  ok(await up(ece, "Firuze"), "Ece değiştirir");
+  ok(await up(can, "Kaçın Kurası"), "Can seçer");
+  const songs = ok(await can.db.from("songs").select("user_id, title").eq("song_date", day), "şarkılar");
+  assert.equal(songs.length, 2);
+  assert.equal(songs.find((s) => s.user_id === ece.id).title, "Firuze");
+  await can.db.from("songs").update({ title: "sızma" }).eq("user_id", ece.id);
+  assert.equal(ok(await ece.db.from("songs").select("title").eq("user_id", ece.id).single(), "dokunulmadı").title, "Firuze");
+  assert.ok((await can.db.from("songs").insert({ user_id: ece.id, song_date: "2026-01-01", title: "a", artist: "b" })).error, "başkası adına seçilemez");
+  assert.ok((await can.db.from("songs").insert({ song_date: "2026-01-02", title: "a", artist: "b", url: "javascript:alert(1)" })).error, "geçersiz bağlantı");
+  assert.equal(ok(await yabanci.db.from("songs").select("id"), "Yabancı").length, 0);
+
+  // Hediye Radarı: fiyat ve bağlantı kuralları; partnere bildirim gitmez
+  const before = ok(await can.db.from("activity").select("id"), "önce").length;
+  ok(await ece.db.from("gifts").insert({ name: "Polaroid", price: 1250.5, url: "https://example.com/p" }), "hediye");
+  assert.ok((await ece.db.from("gifts").insert({ name: "x", price: -5 })).error, "negatif fiyat");
+  assert.ok((await ece.db.from("gifts").insert({ name: "x", url: "ftp://x" })).error, "http olmayan bağlantı");
+  assert.equal(Number(ok(await can.db.from("gifts").select("price").single(), "Can görür").price), 1250.5);
+  assert.equal(ok(await can.db.from("activity").select("id"), "sonra").length, before, "hediye sürprizi bildirilmez");
+  assert.equal(ok(await yabanci.db.from("gifts").select("id"), "Yabancı").length, 0);
+
+  // Bilinmesi Gerekenler
+  ok(await can.db.from("facts").insert({ title: "Ayakkabı numarası", value: "38" }), "bilgi");
+  assert.ok((await can.db.from("facts").insert({ title: "Boş", value: "" })).error, "boş değer");
+  assert.equal(ok(await ece.db.from("facts").select("value").single(), "Ece görür").value, "38");
+  assert.equal(ok(await yabanci.db.from("facts").select("id"), "Yabancı").length, 0);
+
+  // Verilerimi indir: yeni kategoriler dahil
+  const data = ok(await ece.db.rpc("export_my_data"), "indir");
+  assert.equal(data.not_defteri.length, 1);
+  assert.equal(data.gorevler.length, 1);
+  assert.equal(data.sarkilar.length, 2);
+  assert.equal(data.hediye_fikirleri.length, 1);
+  assert.equal(data.bilinmesi_gerekenler[0].deger, "38");
+  assert.ok(Array.isArray(data.kitaplar) && Array.isArray(data.mektuplar));
+  assert.ok(data.profil, "önceki içerik de var");
+});
+
 test("12. Eşleşmeyi bitir: veriler kilitlenir, yalnızca bitiren geri alır", async () => {
   ok(await ece.db.rpc("leave_couple"), "bitir");
   assert.equal(ok(await ece.db.from("notes").select("id"), "Ece notlar").length, 0, "bitmiş çiftin verisi görünmemeli");

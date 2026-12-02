@@ -33,6 +33,7 @@ import {
   timeAgo,
   todayISO,
 } from "@/lib/dates";
+import type { Fact, Gift, NotebookEntry, Song, Task } from "@/lib/categoryTypes";
 import { insertRow } from "@/lib/db";
 import { readPendingInvite } from "@/lib/invite";
 import { moodInfo } from "@/lib/moods";
@@ -367,6 +368,8 @@ function PairedHome({ today }: { today: string }) {
         </SummaryCard>
       </>
     ),
+    sarki: <SongCard today={today} />,
+    diger: <OtherCategoriesCard />,
     kitaplar: (
       <SummaryCard
         catKey="kitaplar"
@@ -615,6 +618,72 @@ function MoodPill({ who, mood }: { who: string; mood?: Mood }) {
   );
 }
 
+/** Günün Şarkısı: ikinizin bugünkü seçimi ya da seçme daveti. */
+function SongCard({ today }: { today: string }) {
+  const { profile, partner } = useAuth();
+  const { rows } = useCoupleTable<Song>("songs", {
+    orderBy: "updated_at",
+    match: { song_date: today },
+  });
+  const mine = rows.find((r) => r.user_id === profile?.id);
+  const theirs = rows.find((r) => r.user_id === partner?.id);
+  const line = (who: string, s?: Song) => (
+    <Text style={styles.meta} numberOfLines={1}>
+      <Text style={{ fontWeight: "700", color: colors.text }}>{who}: </Text>
+      {s ? `${s.title} · ${s.artist}` : "henüz seçilmedi"}
+    </Text>
+  );
+  return (
+    <SummaryCard catKey="sarki" title="Günün Şarkısı" onPress={() => router.push("/sarki")}>
+      {line("Sen", mine)}
+      {line(partner?.display_name ?? "Partnerin", theirs)}
+      {!mine ? <Text style={styles.link}>🎵 Bugünün şarkısını seç</Text> : null}
+    </SummaryCard>
+  );
+}
+
+/** Bugün'de kartı olmayan kategorilere kısa bir bakış. */
+function OtherCategoriesCard() {
+  const { rows: tasks } = useCoupleTable<Task>("tasks", { orderBy: "created_at", match: { done: "false" } });
+  const { rows: notebook } = useCoupleTable<NotebookEntry>("notebook", { orderBy: "updated_at", descending: true });
+  const { rows: gifts } = useCoupleTable<Gift>("gifts", { orderBy: "created_at" });
+  const { rows: facts } = useCoupleTable<Fact>("facts", { orderBy: "title" });
+  const items = [
+    { key: "gorevler", href: "/gorevler" as const, text: `${tasks.length} bekleyen görev` },
+    { key: "not-defteri", href: "/not-defteri" as const, text: notebook[0] ? `Son not: ${notebook[0].title}` : "Not defteri boş" },
+    { key: "hediye", href: "/hediye" as const, text: `${gifts.length} hediye fikri` },
+    { key: "bilgiler", href: "/bilgiler" as const, text: `${facts.length} bilgi` },
+  ];
+  return (
+    <View style={styles.card}>
+      <Text style={styles.cardTitle}>Diğer kategoriler</Text>
+      {items.map((it) => {
+        const c = category(it.key);
+        return (
+          <Pressable
+            key={it.key}
+            onPress={() => router.push(it.href)}
+            accessibilityRole="button"
+            accessibilityLabel={`${c.title}: ${it.text}`}
+            style={({ pressed }) => [styles.otherRow, pressed && { opacity: 0.7 }]}
+          >
+            <View style={[styles.cardIcon, { backgroundColor: c.color }]}>
+              <Text style={{ fontSize: 14 }}>{c.icon}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontWeight: "700", color: colors.text }}>{c.title}</Text>
+              <Text style={styles.meta} numberOfLines={1}>
+                {it.text}
+              </Text>
+            </View>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Kategori renginde, adı ve ikonuyla özet kartı. */
 function SummaryCard({
   catKey,
@@ -697,8 +766,10 @@ const styles = StyleSheet.create({
   },
   cardTitle: { flex: 1, fontSize: 14, fontWeight: "700", color: colors.muted },
   chevron: { fontSize: 20, color: colors.muted },
+  otherRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 4 },
   big: { fontSize: 17, fontWeight: "700", color: colors.text },
   meta: { fontSize: 13, fontWeight: "400", color: colors.muted },
+  link: { fontSize: 14, fontWeight: "700", color: colors.primary },
   notePreview: { borderRadius: 12, padding: 10, gap: 4 },
   noteText: { fontSize: 15, color: colors.text, lineHeight: 21 },
   moodRow: { flexDirection: "row", gap: 10 },

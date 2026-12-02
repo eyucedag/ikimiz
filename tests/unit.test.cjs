@@ -385,3 +385,41 @@ test("Bugün kartları: sıra, gizleme, yeni kartlar sona", () => {
   assert.deepEqual(moveCard(["a", "b", "c"], "b", -1), ["b", "a", "c"]);
   assert.deepEqual(moveCard(["a", "b", "c"], "c", 1), ["a", "b", "c"], "sınırda değişmez");
 });
+
+// ---------------------------------------------------------------------------
+// Aşama 3: kategoriler
+const fmt = require("@/lib/format");
+
+test("bağlantı doğrulama", () => {
+  assert.equal(fmt.normalizeUrl(""), null);
+  assert.equal(fmt.normalizeUrl("www.ornek.com/kupa"), "https://www.ornek.com/kupa");
+  assert.equal(fmt.normalizeUrl("https://open.spotify.com/track/1"), "https://open.spotify.com/track/1");
+  assert.equal(fmt.normalizeUrl("http://ornek.com"), "http://ornek.com");
+  assert.equal(fmt.normalizeUrl("javascript:alert(1)"), undefined, "yalnızca http/https");
+  assert.equal(fmt.normalizeUrl("ftp://ornek.com"), undefined);
+  assert.equal(fmt.normalizeUrl("bu bir adres değil"), undefined);
+  assert.equal(fmt.normalizeUrl("localhost"), undefined);
+});
+
+test("fiyat (Türkçe yazım)", () => {
+  assert.equal(fmt.parsePrice(""), null);
+  assert.equal(fmt.parsePrice("500"), 500);
+  assert.equal(fmt.parsePrice("500 TL"), 500);
+  assert.equal(fmt.parsePrice("1.250"), 1250);
+  assert.equal(fmt.parsePrice("1.250,50"), 1250.5);
+  assert.equal(fmt.parsePrice("499,9"), 499.9);
+  assert.equal(fmt.parsePrice("12.5"), 12.5);
+  assert.equal(fmt.parsePrice("-5"), undefined);
+  assert.equal(fmt.parsePrice("abc"), undefined);
+  assert.equal(fmt.formatPrice(500), "500 TL");
+  assert.equal(fmt.formatPrice(1250.5), "1.250,50 TL");
+});
+
+test("fotoğraf çekim tarihi (EXIF)", () => {
+  assert.equal(fmt.exifDate({ DateTimeOriginal: "2021:02:14 18:30:05" }), "2021-02-14");
+  assert.equal(fmt.exifDate({ "{Exif}": { DateTimeOriginal: "2019:07:01 09:00:00" } }), "2019-07-01", "iOS iç içe yapı");
+  assert.equal(fmt.exifDate({ DateTime: "2020:12:31 23:59:59" }), "2020-12-31");
+  assert.equal(fmt.exifDate({ DateTimeOriginal: "0000:00:00 00:00:00" }), null, "boş tarih");
+  assert.equal(fmt.exifDate(null), null);
+  assert.equal(fmt.exifDate({}), null);
+});

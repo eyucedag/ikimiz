@@ -78,15 +78,24 @@ function MemoryForm({
   const [removeExisting, setRemoveExisting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dateInfo, setDateInfo] = useState<string | null>(null);
+  // Düzenlenen anıda tarih zaten belli; yalnızca yeni anıda fotoğraftan öneririz.
+  const [dateTouched, setDateTouched] = useState(Boolean(initial));
 
   const existingPath = removeExisting ? null : (initial?.photo_path ?? null);
 
-  async function sec(source: "library" | "camera") {
+  async function sec(source: "library" | "camera", crop = false) {
     setError(null);
-    const res = await pickPhoto(source);
+    setDateInfo(null);
+    const res = await pickPhoto(source, false, { crop, exif: true });
     if (!res) return;
     if ("error" in res) return setError(res.error);
     setPhoto(res);
+    // Yeni anıda tarih henüz elle değiştirilmediyse fotoğrafın çekim tarihini öner.
+    if (!dateTouched && res.takenOn && res.takenOn <= todayISO()) {
+      setDate(formatShortDate(res.takenOn));
+      setDateInfo(`Tarih, fotoğrafın çekildiği günden alındı (${formatShortDate(res.takenOn)}).`);
+    }
   }
 
   async function kaydet() {
@@ -185,6 +194,11 @@ function MemoryForm({
           </View>
         </View>
       )}
+      <Button
+        title={hasPhoto ? "✂️ Kırparak yeniden seç" : "✂️ Galeriden kırparak seç"}
+        variant="link"
+        onPress={() => sec("library", true)}
+      />
 
       <Field
         label="Başlık"
@@ -196,11 +210,16 @@ function MemoryForm({
       <Field
         label="Tarih"
         value={date}
-        onChangeText={setDate}
+        onChangeText={(v) => {
+          setDate(v);
+          setDateTouched(true);
+          setDateInfo(null);
+        }}
         placeholder="GG.AA.YYYY"
         keyboardType="numbers-and-punctuation"
         maxLength={10}
       />
+      {dateInfo ? <Body muted>{dateInfo}</Body> : null}
       <Field
         label="Not"
         value={note}

@@ -191,6 +191,12 @@ export function activityHref(a: Activity) {
       return "/bitki" as const;
     case "book":
       return "/kitaplar" as const;
+    case "notebook":
+      return "/not-defteri" as const;
+    case "tasks":
+      return "/gorevler" as const;
+    case "song":
+      return "/sarki" as const;
     case "locate":
       return "/nerdesin" as const;
     case "letter":

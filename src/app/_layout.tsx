@@ -191,6 +191,34 @@ function RootNavigator() {
             name="kartlar"
             options={{ ...modal, title: "Bugün kartları" }}
           />
+          <Stack.Screen
+            name="not-defteri/index"
+            options={{ ...pushedHeader, title: "📒 Not Defteri" }}
+          />
+          <Stack.Screen
+            name="not-defteri/duzenle"
+            options={{ ...modal, title: "Not" }}
+          />
+          <Stack.Screen
+            name="gorevler"
+            options={{ ...pushedHeader, title: "☑️ Görevler" }}
+          />
+          <Stack.Screen
+            name="sarki"
+            options={{ ...pushedHeader, title: "🎵 Günün Şarkısı" }}
+          />
+          <Stack.Screen
+            name="hediye/index"
+            options={{ ...pushedHeader, title: "🎁 Hediye Radarı" }}
+          />
+          <Stack.Screen
+            name="hediye/duzenle"
+            options={{ ...modal, title: "Hediye fikri" }}
+          />
+          <Stack.Screen
+            name="bilgiler"
+            options={{ ...pushedHeader, title: "📌 Bilinmesi Gerekenler" }}
+          />
         </Stack.Protected>
       </Stack>
       {signedIn && <KissOverlay />}

@@ -55,7 +55,7 @@ export default function AnilarEkrani() {
         <View key={g.year} style={{ gap: 10 }}>
           <Text style={styles.year}>{g.year}</Text>
           <View style={styles.grid}>
-            {g.items.map((m) => (
+            {g.items.map((m, i) => (
               <Pressable
                 key={m.id}
                 onPress={() =>
@@ -68,6 +68,7 @@ export default function AnilarEkrani() {
                 accessibilityLabel={`${m.title}, ${formatFullDate(m.memory_date)}`}
                 style={({ pressed }) => [
                   styles.tile,
+                  { transform: [{ rotate: TILTS[i % TILTS.length] }] },
                   pressed && { opacity: 0.8 },
                 ]}
               >
@@ -106,6 +107,9 @@ export default function AnilarEkrani() {
   );
 }
 
+/** Polaroid'lerin hafif eğik durması için sırayla uygulanan açılar. */
+const TILTS = ["-1.5deg", "1.2deg", "0.6deg", "-0.8deg"];
+
 const styles = StyleSheet.create({
   year: { fontSize: 20, fontWeight: "800", color: colors.text, marginTop: 4 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 12 },
@@ -113,19 +117,24 @@ const styles = StyleSheet.create({
     width: "47%",
     flexGrow: 1,
     maxWidth: "48.5%",
-    backgroundColor: colors.card,
-    borderRadius: 14,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: colors.border,
+    // Polaroid: beyaz çerçeve, altta yazı payı, hafif gölge
+    backgroundColor: "#FFFFFF",
+    padding: 8,
+    paddingBottom: 4,
+    borderRadius: 3,
+    shadowColor: "#14213D",
+    shadowOpacity: 0.15,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
   },
-  tilePhoto: { width: "100%", aspectRatio: 1 },
+  tilePhoto: { width: "100%", aspectRatio: 1, borderRadius: 1 },
   noPhoto: {
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.primarySoft,
   },
-  tileText: { padding: 10, gap: 2 },
+  tileText: { paddingTop: 8, paddingBottom: 6, gap: 2, alignItems: "center" },
   tileTitle: { fontSize: 15, fontWeight: "600", color: colors.text },
   tileDate: { fontSize: 12, color: colors.muted },
 });

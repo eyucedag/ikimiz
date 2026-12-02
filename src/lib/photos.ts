@@ -3,17 +3,29 @@ import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { useEffect, useState } from "react";
 
+import { exifDate } from "@/lib/format";
 import { supabase } from "@/lib/supabase";
 
 const BUCKET = "ikimiz";
 const SIGNED_URL_TTL = 7 * 24 * 3600; // saniye
 
-export type PickedPhoto = { uri: string; width: number; height: number };
+export type PickedPhoto = {
+  uri: string;
+  width: number;
+  height: number;
+  /** EXIF'ten okunan çekim tarihi (YYYY-AA-GG), yoksa null. */
+  takenOn?: string | null;
+};
 
-/** Galeriden ya da kameradan fotoğraf seçtirir. İptal ya da izin yoksa null. */
+/**
+ * Galeriden ya da kameradan fotoğraf seçtirir. İptal ya da izin yoksa null.
+ * `square`: 1:1 kırpma (profil fotoğrafı); `crop`: serbest kırpma ekranı;
+ * `exif`: çekim tarihini de oku.
+ */
 export async function pickPhoto(
   source: "library" | "camera",
   square = false,
+  opts: { crop?: boolean; exif?: boolean } = {},
 ): Promise<PickedPhoto | { error: string } | null> {
   const perm =
     source === "camera"
@@ -30,8 +42,9 @@ export async function pickPhoto(
   const options: ImagePicker.ImagePickerOptions = {
     mediaTypes: ["images"],
     quality: 1,
-    allowsEditing: square,
+    allowsEditing: square || Boolean(opts.crop),
     aspect: square ? [1, 1] : undefined,
+    exif: Boolean(opts.exif),
   };
   const result =
     source === "camera"
@@ -39,7 +52,12 @@ export async function pickPhoto(
       : await ImagePicker.launchImageLibraryAsync(options);
   if (result.canceled || !result.assets?.[0]) return null;
   const a = result.assets[0];
-  return { uri: a.uri, width: a.width, height: a.height };
+  return {
+    uri: a.uri,
+    width: a.width,
+    height: a.height,
+    takenOn: opts.exif ? exifDate(a.exif) : null,
+  };
 }
 
 /**

@@ -51,6 +51,8 @@ export const CATEGORIES: Category[] = [
     title: "Görevler",
     icon: "☑️",
     color: "#C2571B",
+    href: "/gorevler",
+    needsPartner: true,
     keywords: "yapılacak",
   },
   {
@@ -67,6 +69,8 @@ export const CATEGORIES: Category[] = [
     title: "Not Defteri",
     icon: "📒",
     color: "#B8962E",
+    href: "/not-defteri",
+    needsPartner: true,
     keywords: "uzun not tarif",
   },
   {
@@ -115,6 +119,8 @@ export const CATEGORIES: Category[] = [
     title: "Günün Şarkısı",
     icon: "🎵",
     color: "#1F8A70",
+    href: "/sarki",
+    needsPartner: true,
     keywords: "müzik",
   },
   {
@@ -122,6 +128,8 @@ export const CATEGORIES: Category[] = [
     title: "Hediye Radarı",
     icon: "🎁",
     color: "#C0392B",
+    href: "/hediye",
+    needsPartner: true,
     keywords: "hediye fikir",
   },
   {
@@ -129,6 +137,8 @@ export const CATEGORIES: Category[] = [
     title: "Bilinmesi Gerekenler",
     icon: "📌",
     color: "#6B7A8F",
+    href: "/bilgiler",
+    needsPartner: true,
     keywords: "bilgi numara alerji",
   },
   {
